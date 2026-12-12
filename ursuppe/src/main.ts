@@ -9,9 +9,9 @@ const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 // ---------- Meta (Erbgut, Genom) ----------
-interface Meta { erbgut: number; respawn: number; startDna: number; hpLvl: number; dnaLvl: number; gefahrMax: number; kills: Record<string, number>; runs: number; best: number; align: Align; maul: string; gefahr: number; ctrl: string }
+interface Meta { erbgut: number; respawn: number; startDna: number; hpLvl: number; dnaLvl: number; gefahrMax: number; kills: Record<string, number>; runs: number; best: number; align: Align; maul: string; gefahr: number; ctrl: string; sens: number }
 const META_KEY = 'ursuppe01';
-const defMeta = (): Meta => ({ erbgut: 0, respawn: 0, startDna: 0, hpLvl: 0, dnaLvl: 0, gefahrMax: 1, kills: {}, runs: 0, best: 0, align: 'nah', maul: 'alles', gefahr: 1, ctrl: ('ontouchstart' in window || navigator.maxTouchPoints > 0) ? 'stick' : 'keys' });
+const defMeta = (): Meta => ({ erbgut: 0, respawn: 0, startDna: 0, hpLvl: 0, dnaLvl: 0, gefahrMax: 1, kills: {}, runs: 0, best: 0, align: 'nah', maul: 'alles', gefahr: 1, sens: 1, ctrl: ('ontouchstart' in window || navigator.maxTouchPoints > 0) ? 'stick' : 'keys' });
 let meta: Meta = defMeta();
 try { meta = { ...defMeta(), ...JSON.parse(localStorage.getItem(META_KEY) || '{}') }; } catch { /* leer */ }
 const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* ignorieren */ } };
@@ -80,6 +80,8 @@ function neighborsWithOrgan(g: Glied) { let n = 0; for (const o of S.body) if (o
 function groupBonus(cat: string) { const n = S.body.filter(g => g.organ && ORG[g.organ].cat === cat).length; return n >= 4 ? 1.25 : n >= 2 ? 1.1 : 1; }
 function pw(g: Glied) { const d = ORG[g.organ!]; const res = L.capMult(1 + 0.25 * Math.min(2, neighborsWithOrgan(g))); return TIERMULT[g.tier] * res * groupBonus(d.cat); }
 const dmgMul = () => S.mods.dmg * (S.tap ? 1.2 : 1);
+const REACH: Record<string, number> = { stachel: 24, haken: 20, sichel: 30, dorn: 8 };
+const reachOf = (g: Glied) => (REACH[g.organ!] ?? 0) + (g.tier - 1) * 5 + (g.form === 2 ? 6 : 0);
 const organs = (key: string) => S.body.filter(g => g.organ === key);
 function maxHp() { return (100 + 12 * totalGP()) * S.mods.hp * (1 + 0.1 * meta.hpLvl); }
 function armor() { let a = 0; for (const g of S.body) { if (g.organ === 'panzer') a += 2 * pw(g); if (g.organ === 'dorn') a += 1.5 * pw(g); if (g.typ === 1) a += 1.5; } return a; }
@@ -197,6 +199,7 @@ function startMenu() {
   card(`<h1>Ursuppe <small>V0.1</small></h1>
   <p>Erbgut: <b>${meta.erbgut}</b> · Runs: ${meta.runs} · Bestes Erbgut: ${meta.best} · Gefahrenstufe: ${meta.gefahr}/${meta.gefahrMax}</p>
   <h3>Steuerung</h3><div class="row">${[['stick', 'Ziehen (Touch-Stick)', 'Finger ziehen, Stick erscheint unter dem Finger.'], ['tilt', 'Neigen (Gyro)', 'Handy kippen, Nullstellung beim Start. Antippen gibt im Tippen-Modus Schüsse.'], ['keys', 'Tastatur / Maus', 'WASD oder Pfeile, Maus ziehen.']].map(c => `<button class="opt ${meta.ctrl === c[0] ? 'on' : ''}" data-act="ctrl" data-v="${c[0]}">${c[1]}<small>${c[2]}</small></button>`).join('')}</div>
+  ${meta.ctrl === 'tilt' ? `<div class="row"><label style="flex:1 1 100%">Neigungs-Empfindlichkeit: <b id="sensv">${meta.sens.toFixed(1)}</b>×<br><input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="${meta.sens}" style="width:100%"></label></div>` : ''}
   <h3>Ausrichtung</h3><div class="row">${ALIGNS.map(a => `<button class="opt ${meta.align === a.key ? 'on' : ''}" data-act="align" data-v="${a.key}">${a.name}<small>${a.desc}</small></button>`).join('')}</div>
   <h3>Maul</h3><div class="row">${MAULS.map(m => `<button class="opt ${meta.maul === m.key ? 'on' : ''}" data-act="maul" data-v="${m.key}">${m.name}<small>${m.desc}</small></button>`).join('')}</div>
   <h3>Gefahrenstufe</h3><div class="row">${[1, 2, 3, 4, 5].map(i => `<button class="${meta.gefahr === i ? 'on' : ''}" data-act="gef" data-v="${i}" ${i > meta.gefahrMax ? 'disabled' : ''}>${i}</button>`).join('')}<small>Stärkere Gegner, mehr Erbgut. Wird durch Siege freigeschaltet.</small></div>
@@ -331,7 +334,7 @@ function initTilt() {
 function tiltVec() {
   let db = tilt.b - tilt.b0, dg = tilt.g - tilt.g0; const a = ((screen.orientation && screen.orientation.angle) || 0);
   let x = dg, y = db; if (a === 90) { x = db; y = -dg; } else if (a === 270 || a === -90) { x = -db; y = dg; } else if (a === 180) { x = -dg; y = -db; }
-  const f = (v: number) => { const m = Math.abs(v); if (m < 4) return 0; return Math.sign(v) * Math.min(1, (m - 4) / 16); };
+  const f = (v: number) => { const m = Math.abs(v); if (m < 3) return 0; return Math.sign(v) * Math.min(1, (m - 3) / (18 / meta.sens)); };
   return { dx: f(x), dy: f(y) };
 }
 // ---------- Eingabe ----------
@@ -394,7 +397,7 @@ function sim(dt: number, scene: Phaser.Scene) {
       g.cd = ({ spuck: 0.6, salve: 1.4, gift: 0.9, strom: 1.2 } as Record<string, number>)[key];
     } else if (key === 'stachel' || key === 'haken' || key === 'sichel' || key === 'dorn') {
       if (S.tap && S.strike <= 0 && key !== 'dorn') continue;
-      const reach = gR(g) + (key === 'sichel' ? 30 : 4);
+      const reach = gR(g) + reachOf(g);
       for (const e of enemies) {
         const cd = e.mcd[g.id] || 0; if (cd > 0) { e.mcd[g.id] = cd - dt; continue; }
         let hit = false; for (const c of circles(e)) if (Math.hypot(c.x - g.x, c.y - g.y) < c.r + reach) { hit = true; break; }
@@ -555,8 +558,8 @@ class Main extends Phaser.Scene {
         g.fillStyle(blink ? 0xffffff : i === 0 ? 0x80f0ff : col, 1);
         if (b.form === 1) g.fillEllipse(b.x, b.y, r * 2.5, r * 1.6); else if (b.form === 2) { const a = b.ang + (b.parent < 0 ? Math.PI : 0); g.fillTriangle(b.x + Math.cos(a) * r * 1.5, b.y + Math.sin(a) * r * 1.5, b.x + Math.cos(a + 2.4) * r, b.y + Math.sin(a + 2.4) * r, b.x + Math.cos(a - 2.4) * r, b.y + Math.sin(a - 2.4) * r); } else g.fillCircle(b.x, b.y, r);
         if (b.organ) { const d = ORG[b.organ]; const fa = b.parent < 0 ? b.ang : b.ang + Math.PI; const t = S.time;
-          if (b.organ === 'stachel' || b.organ === 'haken' || b.organ === 'dorn') { g.fillStyle(d.color, 1); for (let k = -1; k <= 1; k++) { const a = fa + k * 0.7; g.fillTriangle(b.x + Math.cos(a - 0.2) * r, b.y + Math.sin(a - 0.2) * r, b.x + Math.cos(a + 0.2) * r, b.y + Math.sin(a + 0.2) * r, b.x + Math.cos(a) * (r + 6 + b.tier * 2), b.y + Math.sin(a) * (r + 6 + b.tier * 2)); } }
-          else if (b.organ === 'sichel') { g.lineStyle(3, d.color, 1); g.beginPath(); g.arc(b.x, b.y, r + 20, t * 6, t * 6 + 2.2); g.strokePath(); }
+          if (b.organ === 'stachel' || b.organ === 'haken' || b.organ === 'dorn') { g.fillStyle(d.color, 1); for (let k = -1; k <= 1; k++) { const a = fa + k * 0.7; g.fillTriangle(b.x + Math.cos(a - 0.2) * r, b.y + Math.sin(a - 0.2) * r, b.x + Math.cos(a + 0.2) * r, b.y + Math.sin(a + 0.2) * r, b.x + Math.cos(a) * (r + reachOf(b)), b.y + Math.sin(a) * (r + reachOf(b))); } }
+          else if (b.organ === 'sichel') { g.lineStyle(3, d.color, 1); g.beginPath(); g.arc(b.x, b.y, r + reachOf(b) - 4, t * 6, t * 6 + 2.2); g.strokePath(); }
           g.fillStyle(d.color, 1); g.fillCircle(b.x, b.y, r * 0.5); g.lineStyle(1.5, 0xffffff, 0.9); g.strokeCircle(b.x, b.y, r * 0.5); for (let k = 0; k < b.tier; k++) { g.fillStyle(0xffffff, 1); g.fillCircle(b.x - 4 + k * 4, b.y + r * 0.9 + 3, 1.5); } }
         if (S.state === 'editor' && b.id === S.sel) { g.lineStyle(2, 0xffee55, 1); g.strokeCircle(b.x, b.y, r + 5); }
       }
@@ -569,11 +572,11 @@ class Main extends Phaser.Scene {
   radar() {
     const c = $('radar') as HTMLCanvasElement; const w = window.innerWidth, h = window.innerHeight; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const x = c.getContext('2d')!; x.clearRect(0, 0, w, h); if (S.state !== 'play') return;
-    const R = Math.min(w, h) * 0.4, cx = w / 2, cy = h / 2;
-    x.strokeStyle = 'rgba(255,255,255,0.14)'; x.lineWidth = 8; x.beginPath(); x.arc(cx, cy, R, 0, 6.2832); x.stroke();
+    const R = Math.min(w, h) * 0.44, cx = w / 2, cy = h / 2;
+    x.strokeStyle = 'rgba(255,255,255,0.05)'; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, R, 0, 6.2832); x.stroke();
     const mark = (tx: number, ty: number, kind: number) => {
       const dx = tx - S.x, dy = ty - S.y, d = Math.hypot(dx, dy); if (d < 160) return; const a = Math.atan2(dy, dx);
-      const near = d < 700 ? 0 : d < 1500 ? 1 : 2; const size = [11, 8, 5.5][near], alpha = [0.85, 0.6, 0.35][near];
+      const near = d < 700 ? 0 : d < 1500 ? 1 : 2; const size = [5.5, 4, 3][near], alpha = [0.5, 0.35, 0.2][near];
       x.save(); x.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R); x.rotate(a); x.globalAlpha = alpha;
       if (kind === 0) { x.fillStyle = '#66ffcc'; x.beginPath(); x.arc(0, 0, size, 0, 6.2832); x.fill(); }
       else if (kind === 1) { x.fillStyle = '#ffd060'; x.fillRect(-size, -size, size * 2, size * 2); }
@@ -601,7 +604,7 @@ class Main extends Phaser.Scene {
 function useStation() { if (S.state !== 'play' || !nearSt) return; if (nearSt.kind === 'werk') openEditor(nearSt); else shopMenu(nearSt); }
 function toggleMode() { S.tap = !S.tap; $('bmode').textContent = S.tap ? 'Tippen' : 'Auto'; $('bmode').classList.toggle('on', S.tap); }
 function togglePause() {
-  if (S.state === 'play') { S.state = 'pause'; card(`<h2>Pause</h2><div class="row"><button data-act="resume">Weiter</button>${meta.ctrl === 'tilt' ? '<button data-act="kalib">Neigung neu nullen</button>' : ''}<button data-act="menu">Run abbrechen</button></div>`); }
+  if (S.state === 'play') { S.state = 'pause'; card(`<h2>Pause</h2><div class="row"><button data-act="resume">Weiter</button>${meta.ctrl === 'tilt' ? '<button data-act="kalib">Neigung neu nullen</button>' : ''}<button data-act="menu">Run abbrechen</button></div>${meta.ctrl === 'tilt' ? `<div class="row"><label style="flex:1 1 100%">Neigungs-Empfindlichkeit: <b id="sensv">${meta.sens.toFixed(1)}</b>×<br><input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="${meta.sens}" style="width:100%"></label></div>` : ''}`); }
   else if (S.state === 'pause') { hideCard(); S.state = 'play'; }
 }
 
@@ -628,6 +631,7 @@ $('card').addEventListener('click', ev => {
   else if (act === 'boss') { placeOrgan(v, 2); S.dna += 150; hideCard(); nextStageFlow(); }
   else if (act === 'gab') { if (v === 'calm') { S.enemyMult = 0.75; S.stageMult = 0.9; } else { S.enemyMult = 1.4; S.stageMult = 1.3; S.elitePlus = 2; } hideCard(); startStage(); }
 });
+$('card').addEventListener('input', ev => { const t = ev.target as HTMLInputElement; if (t.id === 'sens') { meta.sens = +t.value; $('sensv').textContent = meta.sens.toFixed(1); saveMeta(); } });
 $('panel').addEventListener('click', ev => { const b = (ev.target as HTMLElement).closest('[data-act]') as HTMLButtonElement | null; if (b && !b.disabled) editorAct(b.dataset.act!); });
 const boostEl = $('boost'); boostEl.addEventListener('pointerdown', e => { boostHeld = true; e.preventDefault(); }); window.addEventListener('pointerup', () => { boostHeld = false; });
 $('bact').addEventListener('click', useStation); $('bcal').addEventListener('click', calibrate); $('bmode').addEventListener('click', toggleMode); $('bpause').addEventListener('click', togglePause);
