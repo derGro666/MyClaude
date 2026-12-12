@@ -13,7 +13,7 @@ export const ORGANS: OrganDef[] = [
   { key: 'regen', name: 'Regenerationszelle', cat: 'def', tags: ['def'], color: 0xff90b0, price: 50, desc: 'Heilt dich laufend.' },
   { key: 'blase', name: 'Schutzblase', cat: 'def', tags: ['def'], color: 0x70e0ff, price: 60, desc: 'Fängt Schaden ab, lädt wieder auf.' },
   { key: 'geissel', name: 'Geißel', cat: 'move', tags: ['move'], color: 0xe0e060, price: 40, desc: 'Mehr Tempo.' },
-  { key: 'jet', name: 'Rückstoßdüse', cat: 'move', tags: ['move'], color: 0xffffff, price: 55, desc: 'Boost schneller und billiger.' },
+  { key: 'jet', name: 'Rückstoßdüse', cat: 'move', tags: ['move'], color: 0xffffff, price: 55, desc: 'Ermöglicht den Boost (Leertaste oder Knopf), mit mehr Stufen stärker und billiger.' },
   { key: 'magnet', name: 'Magnetorgan', cat: 'spez', tags: ['spez'], color: 0xff60ff, price: 45, desc: 'Zieht Nahrung heran.' },
   { key: 'lippe', name: 'Fresslippe', cat: 'spez', tags: ['spez'], color: 0xffc0a0, price: 50, desc: 'Größeres Maul und +10 % DNA.' },
 ];

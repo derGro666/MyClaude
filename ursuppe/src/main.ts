@@ -9,9 +9,9 @@ const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 // ---------- Meta (Erbgut, Genom) ----------
-interface Meta { erbgut: number; respawn: number; startDna: number; hpLvl: number; dnaLvl: number; gefahrMax: number; kills: Record<string, number>; runs: number; best: number; align: Align; maul: string; gefahr: number }
+interface Meta { erbgut: number; respawn: number; startDna: number; hpLvl: number; dnaLvl: number; gefahrMax: number; kills: Record<string, number>; runs: number; best: number; align: Align; maul: string; gefahr: number; ctrl: string }
 const META_KEY = 'ursuppe01';
-const defMeta = (): Meta => ({ erbgut: 0, respawn: 0, startDna: 0, hpLvl: 0, dnaLvl: 0, gefahrMax: 1, kills: {}, runs: 0, best: 0, align: 'nah', maul: 'alles', gefahr: 1 });
+const defMeta = (): Meta => ({ erbgut: 0, respawn: 0, startDna: 0, hpLvl: 0, dnaLvl: 0, gefahrMax: 1, kills: {}, runs: 0, best: 0, align: 'nah', maul: 'alles', gefahr: 1, ctrl: ('ontouchstart' in window || navigator.maxTouchPoints > 0) ? 'stick' : 'keys' });
 let meta: Meta = defMeta();
 try { meta = { ...defMeta(), ...JSON.parse(localStorage.getItem(META_KEY) || '{}') }; } catch { /* leer */ }
 const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* ignorieren */ } };
@@ -27,13 +27,13 @@ const ROLEF = [0.5, 1, 1.5, 2.5];
 const ROLECOL = [0x8fd88f, 0xe0905a, 0xe0506a, 0xa860e8];
 
 const S = {
-  state: 'menu' as 'menu' | 'play' | 'mut' | 'editor' | 'gabel' | 'bosskarte' | 'end' | 'pause',
+  state: 'menu' as 'menu' | 'play' | 'mut' | 'editor' | 'gabel' | 'bosskarte' | 'end' | 'pause' | 'shop',
   stufe: 1, dna: 0, eaten: 0, stageDna: 0, mutN: 0, mutBar: 0, pendMut: 0, orgBuys: 0,
   body: [] as Glied[], nextId: 1, hp: 100, maxHpBonus: 1, energy: 100, shield: 0, hitT: 0,
   respawns: 0, copies: 0, mods: { speed: 1, dna: 1, dmg: 1, hp: 1 }, bosses: 0, time: 0, kills: 0,
   align: 'nah' as Align, maul: 'alles', gefahr: 1, stageMult: 1, enemyMult: 1, elitePlus: 0,
   x: 0, y: 0, vx: 0, vy: 0, ang: 0, inv: 0, bossAlive: false, bossSpawned: false, sel: 0,
-  held: null as null | { key: string; tier: number }, tap: false, strike: 0, won: false, stageClear: false,
+  held: null as null | { key: string; tier: number }, tap: false, strike: 0, won: false, stageClear: false, openMut: false,
 };
 let enemies: Enemy[] = []; let projs: Proj[] = []; let foods: Food[] = []; let nextEid = 1;
 let copyPos: { x: number; y: number }[] = [];
@@ -46,6 +46,11 @@ let msgT = 0;
 function mulberry(a: number) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const obstacles: Circ[] = []; { const r = mulberry(42); for (let i = 0; i < 90; i++) { const a = r() * 6.283, d = 500 + r() * (WORLD_R - 600); obstacles.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: 40 + r() * 70 }); } }
 
+interface Station { kind: 'werk' | 'handel'; x: number; y: number; used: boolean; offers: string[] }
+const stations: Station[] = [];
+for (const [k, a, d] of [['werk', 0.6, 650], ['werk', 2.8, 1500], ['werk', 4.5, 2300], ['handel', -0.7, 480], ['handel', 1.9, 1250], ['handel', 3.6, 1900], ['handel', 5.3, 2500]] as [string, number, number][]) stations.push({ kind: k as 'werk' | 'handel', x: Math.cos(a) * d, y: Math.sin(a) * d, used: false, offers: [] });
+const STATION_R = 230, USE_R = 120;
+let nearSt: Station | null = null;
 // ---------- Körper ----------
 const gById = (id: number) => S.body.find(g => g.id === id)!;
 const totalGP = () => S.body.reduce((s, g) => s + g.gp, 0) + 3 * S.orgBuys;
@@ -120,6 +125,7 @@ function hurtEnemy(e: Enemy, dmg: number, gift = 0, blut = 0, stun = 0) {
 function killEnemy(e: Enemy) {
   const n = Math.max(1, Math.ceil(e.kp / 3)); const val = e.kp * (e.elite ? 2.2 : 1.2) / n;
   for (let i = 0; i < n; i++) foods.push({ x: e.x + rnd(-e.r, e.r), y: e.y + rnd(-e.r, e.r), t: 2, v: val, r: 5 });
+  if (e.elite || e.role === 3 ? Math.random() < (e.elite ? 1 : 0.5) : Math.random() < 0.03) foods.push({ x: e.x, y: e.y, t: 3, v: 1, r: 11 });
   meta.kills[ROLES[e.role]] = (meta.kills[ROLES[e.role]] || 0) + 1; S.kills++;
   if (e.boss) { S.bosses++; S.bossAlive = false; say(e.boss === 1 ? 'Riesenamöbe besiegt!' : 'Tiefsee-Jäger besiegt!', 3); }
   floatText(e.x, e.y, e.elite ? 'Elite!' : '', '#ff0');
@@ -127,6 +133,7 @@ function killEnemy(e: Enemy) {
 function spawnEnemyNearPlayer() {
   const a = rnd(0, 6.28), d = rnd(650, 950); const x = S.x + Math.cos(a) * d, y = S.y + Math.sin(a) * d;
   if (Math.hypot(x, y) > WORLD_R - 80) return;
+  for (const st of stations) if (Math.hypot(x - st.x, y - st.y) < STATION_R + 150) return;
   const z = ZONES.indexOf(zoneAt(x, y)); const w = [[55, 35, 10, 0], [35, 40, 20, 5], [20, 30, 35, 15]][z];
   if (S.stufe < 2) w[2] = Math.min(w[2], 5); if (S.stufe < 3) w[3] = 0;
   let t = rnd(0, w[0] + w[1] + w[2] + w[3]), role = 0; while (role < 3 && t > w[role]) { t -= w[role]; role++; }
@@ -151,7 +158,7 @@ function hurtPlayer(d: number) {
 // ---------- Run ----------
 function newRun() {
   S.align = meta.align; S.maul = meta.maul; S.gefahr = meta.gefahr;
-  S.stufe = 1; S.dna = 25 + meta.startDna; S.eaten = 0; S.stageDna = 0; S.mutN = 0; S.mutBar = 0; S.pendMut = 0; S.orgBuys = 0;
+  S.stufe = 1; S.dna = 60 + meta.startDna; S.eaten = 0; S.stageDna = 0; S.mutN = 0; S.mutBar = 0; S.pendMut = 0; S.orgBuys = 0;
   S.mods = { speed: 1, dna: 1, dmg: 1, hp: 1 }; S.copies = 0; S.bosses = 0; S.time = 0; S.kills = 0; S.respawns = meta.respawn; S.won = false; S.held = null; S.tap = false;
   S.x = 0; S.y = 0; S.vx = S.vy = 0; S.ang = 0; resetBody(S.align); layout(0, true);
   S.hp = maxHp(); S.energy = 100; S.shield = 0; S.stageMult = 1; S.enemyMult = 1; S.elitePlus = 0;
@@ -160,12 +167,13 @@ function newRun() {
 function startStage() {
   enemies = []; projs = []; foods = []; S.stageDna = 0; S.bossAlive = false; S.bossSpawned = false; S.stageClear = false; S.inv = 1.5;
   S.state = 'play'; $('menu').style.display = 'none'; $('panel').style.display = 'none';
-  say(`Stufe ${S.stufe} – ${isBossStage() ? 'Sammle DNA, dann kommt der Boss' : 'Sammle ' + goalDna() + ' DNA'}`, 3);
+  for (const st of stations) { st.used = false; st.offers = []; }
+  say(`Stufe ${S.stufe} – ${isBossStage() ? 'Sammle DNA, dann kommt der Boss' : 'Sammle ' + goalDna() + ' DNA'}${S.stufe === 1 ? '. Der Ring zeigt Händler (gelb) und Werkstätten (grün)' : ''}`, S.stufe === 1 ? 6 : 3);
   for (let i = 0; i < 6; i++) spawnEnemyNearPlayer();
 }
 function addDna(v: number) {
   S.dna += v; S.eaten += v; S.stageDna += v; S.mutBar += v;
-  while (S.mutBar >= L.mutThreshold(S.mutN)) { S.mutBar -= L.mutThreshold(S.mutN); S.mutN++; S.pendMut++; }
+  while (S.mutBar >= L.mutThreshold(S.mutN)) { S.mutBar -= L.mutThreshold(S.mutN); S.mutN++; S.pendMut++; say('Mutation bereit – beim Händler einlösen', 3); }
 }
 
 function endRun(win: boolean) {
@@ -188,6 +196,7 @@ function startMenu() {
   const g = (n: string, lvl: number, max: number, cost: number, act: string, d: string) => `<button class="opt" data-act="${act}" ${lvl >= max || meta.erbgut < cost ? 'disabled' : ''}>${n} ${lvl}/${max}<small>${d} · ${lvl >= max ? 'max' : cost + ' Erbgut'}</small></button>`;
   card(`<h1>Ursuppe <small>V0.1</small></h1>
   <p>Erbgut: <b>${meta.erbgut}</b> · Runs: ${meta.runs} · Bestes Erbgut: ${meta.best} · Gefahrenstufe: ${meta.gefahr}/${meta.gefahrMax}</p>
+  <h3>Steuerung</h3><div class="row">${[['stick', 'Ziehen (Touch-Stick)', 'Finger ziehen, Stick erscheint unter dem Finger.'], ['tilt', 'Neigen (Gyro)', 'Handy kippen, Nullstellung beim Start. Antippen gibt im Tippen-Modus Schüsse.'], ['keys', 'Tastatur / Maus', 'WASD oder Pfeile, Maus ziehen.']].map(c => `<button class="opt ${meta.ctrl === c[0] ? 'on' : ''}" data-act="ctrl" data-v="${c[0]}">${c[1]}<small>${c[2]}</small></button>`).join('')}</div>
   <h3>Ausrichtung</h3><div class="row">${ALIGNS.map(a => `<button class="opt ${meta.align === a.key ? 'on' : ''}" data-act="align" data-v="${a.key}">${a.name}<small>${a.desc}</small></button>`).join('')}</div>
   <h3>Maul</h3><div class="row">${MAULS.map(m => `<button class="opt ${meta.maul === m.key ? 'on' : ''}" data-act="maul" data-v="${m.key}">${m.name}<small>${m.desc}</small></button>`).join('')}</div>
   <h3>Gefahrenstufe</h3><div class="row">${[1, 2, 3, 4, 5].map(i => `<button class="${meta.gefahr === i ? 'on' : ''}" data-act="gef" data-v="${i}" ${i > meta.gefahrMax ? 'disabled' : ''}>${i}</button>`).join('')}<small>Stärkere Gegner, mehr Erbgut. Wird durch Siege freigeschaltet.</small></div>
@@ -198,7 +207,7 @@ function startMenu() {
    ${g('Fressdrang', meta.dnaLvl, 5, 25 * (meta.dnaLvl + 1), 'g_food', '+5 % DNA')}</div>
   <p><small>Artenbuch: ${Object.entries(meta.kills).map(([k, v]) => k + ' ' + v).join(' · ') || 'noch leer'}</small></p>
   <div class="row"><button data-act="start" style="font-size:20px;padding:14px 26px">Run starten</button></div>
-  <p><small>Steuerung: Ziehen oder WASD bewegen · Leertaste/Boost-Knopf · T oder „Modus“: Tippen-Modus (Schüsse und Nahkampf-Ausfall dorthin, wo du tippst) · P Pause.</small></p>`);
+  <p><small>Boost gibt es nur mit der Rückstoßdüse (Leertaste oder Boost-Knopf) · Körper umbauen nur an Werkstätten, Organe kaufen bei Händlern (Radar-Ring zeigt die Richtung) · E interagiert · T oder „Modus“: Tippen-Modus (Schüsse und Nahkampf-Ausfall dorthin, wo du tippst) · P Pause.</small></p>`);
 }
 function offerCards() {
   type Card = { kind: 'organ' | 'stat'; key: string; w: number };
@@ -212,6 +221,16 @@ function offerCards() {
   const out: Card[] = [];
   for (let i = 0; i < 3 && pool.length; i++) { let t = rnd(0, pool.reduce((a, c) => a + c.w, 0)); let k = 0; while (k < pool.length - 1 && t > pool[k].w) { t -= pool[k].w; k++; } out.push(pool[k]); pool.splice(k, 1); }
   return out;
+}
+function organWeight(o: typeof ORGANS[number]) { let w = 1; if (o.tags.includes(S.align)) w = 2; else if (['nah', 'fern', 'zust', 'def'].includes(o.cat) && o.cat !== S.align) w = 0.6; return w; }
+const shopPrice = (key: string) => Math.round(ORG[key].price * (1 + 0.25 * klasse()));
+function shopMenu(st: Station) {
+  S.state = 'shop';
+  if (!st.offers.length) { const pool = ORGANS.map(o => ({ k: o.key, w: organWeight(o) })); while (st.offers.length < 3) { let t = rnd(0, pool.reduce((a, c) => a + c.w, 0)), i = 0; while (i < pool.length - 1 && t > pool[i].w) { t -= pool[i].w; i++; } st.offers.push(pool[i].k); pool.splice(i, 1); } }
+  const rows = st.offers.map(k => { const o = ORG[k]; const have = S.body.find(g => g.organ === k); const up = have && have.tier < 3 ? L.upgradePrice(shopPrice(k), (have.tier + 1) as 2 | 3) : 0; const cost = have ? up : shopPrice(k); const dis = (have && have.tier >= 3) || S.dna < cost;
+    return `<button class="opt" data-act="buy" data-v="${k}" ${dis ? 'disabled' : ''} style="border-color:#${o.color.toString(16).padStart(6, '0')}"><b>${o.name}</b> <small style="display:inline">(${o.cat})</small><small>${have ? (have.tier >= 3 ? 'Maximal aufgewertet' : 'Aufwerten auf Stufe ' + (have.tier + 1)) : 'Neu'}: ${o.desc} · <b>${cost} DNA</b></small></button>`; }).join('');
+  card(`<h2>Händler</h2><p>DNA: <b>${Math.round(S.dna)}</b> · Neue Organe werden automatisch angesetzt; in der Werkstatt kannst du sie umsortieren.</p><div class="row">${rows}</div>
+  <div class="row"><button class="opt" data-act="redeem" ${S.pendMut > 0 ? '' : 'disabled'}>Mutation einlösen<small>${S.pendMut} bereit (Fressen füllt den grünen Balken)</small></button><button data-act="shopclose">Schließen</button></div>`);
 }
 function mutMenu() {
   S.state = 'mut'; const cards = offerCards();
@@ -233,8 +252,7 @@ function applyMut(kind: string, v: string) {
   else if (v === 'hp') { S.mods.hp *= 1.25; S.hp = Math.min(maxHp(), S.hp + 30); }
   else if (v === 'speed') S.mods.speed += 0.1; else if (v === 'dna') S.mods.dna += 0.2; else if (v === 'dmg') S.mods.dmg += 0.15;
   else if (v === 'risk') { S.mods.dmg += 0.5; S.mods.hp *= 0.75; S.hp = Math.min(S.hp, maxHp()); }
-  S.pendMut--; hideCard();
-  if (S.pendMut > 0) mutMenu(); else S.state = 'play';
+  S.pendMut = Math.max(0, S.pendMut - 1); hideCard(); S.state = 'play';
 }
 function bossCard() {
   S.state = 'bosskarte'; const picks: string[] = []; const pool = ORGANS.map(o => o.key);
@@ -249,8 +267,8 @@ function gabelMenu() {
 }
 
 // ---------- Editor ----------
-function openEditor() {
-  S.state = 'editor'; S.sel = S.body[1]?.id ?? S.body[0].id; S.hp += (maxHp() - S.hp) * 0.6; S.hp = Math.min(S.hp, maxHp());
+function openEditor(st: Station) {
+  S.state = 'editor'; S.sel = S.body[1]?.id ?? S.body[0].id; if (!st.used) { st.used = true; S.hp += (maxHp() - S.hp) * 0.6; S.hp = Math.min(S.hp, maxHp()); }
   S.vx = S.vy = 0; S.ang = 0; layout(0, true); hideCard(); $('msg').textContent = ''; $('panel').style.display = 'block'; renderEditor();
 }
 const price = (base: number) => L.buildPrice(base, kpNow(), klasse());
@@ -264,7 +282,7 @@ function renderEditor() {
   const upCost = od && g.tier < 3 ? L.upgradePrice(od.price, (g.tier + 1) as 2 | 3) : 0;
   const gl = L.growCost('glied', totalGP()), go = L.growCost('org', totalGP());
   const refund = Math.round(0.5 * L.buildPrice(L.BASE.anhaengen, Math.max(0, kp - 1), klasse()));
-  $('panel').innerHTML = `<div><b>Editor</b> · DNA <b>${Math.round(S.dna)}</b> · KP ${kp}/${max} · Größe ${totalGP()} (Klasse ${klasse()}) · LP ${Math.round(S.hp)}/${Math.round(maxHp())} · Kopien ${S.copies}/3
+  $('panel').innerHTML = `<div><b>Werkstatt</b> · DNA <b>${Math.round(S.dna)}</b> · KP ${kp}/${max} · Größe ${totalGP()} (Klasse ${klasse()}) · LP ${Math.round(S.hp)}/${Math.round(maxHp())} · Kopien ${S.copies}/3
   ${S.held ? ' · <span style="color:#fd4">In der Hand: ' + ORG[S.held.key].name + '</span>' : ''}</div>
   <div style="margin:4px 0">Gewählt: Glied ${idx + 1}${g.parent < 0 ? ' (Kopf)' : ''} · Form ${formN[g.form]} · Typ ${typN[g.typ]} · Organ: ${od ? od.name + ' St.' + g.tier : '–'} <small>(Tippe ein Glied im Bild an)</small></div>
   <div class="row">
@@ -276,7 +294,7 @@ function renderEditor() {
   ${S.held ? b('put', 'Organ ablegen', 0) : b('take', 'Organ aufnehmen', 0, !!g.organ)}
   ${b('up', 'Organ aufwerten', upCost, !!od && g.tier < 3)}
   ${b('copy', 'Kopie kaufen', L.copyPrice(S.copies), S.copies < 3)}
-  <button data-act="done" ${S.held ? 'disabled' : ''} style="background:#2a7a5a">Fertig, weiter</button></div>
+  <button data-act="done" ${S.held ? 'disabled' : ''} style="background:#2a7a5a">Werkstatt verlassen</button></div>
   <small>Preise steigen mit der Komplexität (1,15^KP) und sinken mit jeder Größenklasse (×0,8). Nachbarorgane geben Resonanz (+25 % je Nachbar).</small>`;
 }
 function editorAct(act: string) {
@@ -292,7 +310,7 @@ function editorAct(act: string) {
   else if (act === 'put') { const old = g.organ ? { key: g.organ, tier: g.tier } : null; g.organ = S.held!.key; g.tier = S.held!.tier; S.held = old; }
   else if (act === 'up') { const o = ORG[g.organ!]; const c = L.upgradePrice(o.price, (g.tier + 1) as 2 | 3); if (S.dna < c) return; spend(c); g.tier++; }
   else if (act === 'copy') { const c = L.copyPrice(S.copies); if (S.dna < c || S.copies >= 3) return; spend(c); S.copies++; copyPos = []; }
-  else if (act === 'done') { S.hp = Math.min(S.hp, maxHp()); $('panel').style.display = 'none'; if (S.stufe > 6) return; nextStageFlow(); return; }
+  else if (act === 'done') { S.hp = Math.min(S.hp, maxHp()); $('panel').style.display = 'none'; S.state = 'play'; S.inv = 1; return; }
   layout(0, true); renderEditor();
 }
 function nextStageFlow() {
@@ -300,12 +318,29 @@ function nextStageFlow() {
   if (!isBossStage() && S.stufe !== 4 && S.stufe <= 6) { gabelMenu(); } else startStage();
 }
 
+// ---------- Kippsteuerung ----------
+const tilt = { on: false, got: false, b: 0, g: 0, b0: 0, g0: 0 };
+function calibrate() { tilt.b0 = tilt.b; tilt.g0 = tilt.g; }
+function initTilt() {
+  if (meta.ctrl !== 'tilt' || tilt.on) return;
+  const DO = (window as unknown as { DeviceOrientationEvent?: { requestPermission?: () => Promise<string> } }).DeviceOrientationEvent;
+  const start = () => { tilt.on = true; window.addEventListener('deviceorientation', e => { if (e.beta === null || e.gamma === null) return; tilt.b = e.beta; tilt.g = e.gamma; if (!tilt.got) { tilt.got = true; calibrate(); } }); setTimeout(() => { if (!tilt.got) { meta.ctrl = 'stick'; say('Neigungssensor nicht verfügbar (im Artifact-Fenster oft gesperrt). Es gilt der Touch-Stick.', 5); } }, 2500); };
+  if (DO && typeof DO.requestPermission === 'function') DO.requestPermission().then(r => { if (r === 'granted') start(); else { meta.ctrl = 'stick'; say('Sensor-Erlaubnis abgelehnt. Touch-Stick aktiv.', 4); } }).catch(() => { meta.ctrl = 'stick'; });
+  else start();
+}
+function tiltVec() {
+  let db = tilt.b - tilt.b0, dg = tilt.g - tilt.g0; const a = ((screen.orientation && screen.orientation.angle) || 0);
+  let x = dg, y = db; if (a === 90) { x = db; y = -dg; } else if (a === 270 || a === -90) { x = -db; y = dg; } else if (a === 180) { x = -dg; y = -db; }
+  const f = (v: number) => { const m = Math.abs(v); if (m < 4) return 0; return Math.sign(v) * Math.min(1, (m - 4) / 16); };
+  return { dx: f(x), dy: f(y) };
+}
 // ---------- Eingabe ----------
 function dirInput() {
   const bd = (window as unknown as { __botDir?: { dx: number; dy: number } }).__botDir; if (bd) return bd;
   let dx = 0, dy = 0;
   if (keys['a'] || keys['arrowleft']) dx -= 1; if (keys['d'] || keys['arrowright']) dx += 1;
   if (keys['w'] || keys['arrowup']) dy -= 1; if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (meta.ctrl === 'tilt' && tilt.got) { const t = tiltVec(); dx += t.dx; dy += t.dy; }
   if (stick.id >= 0) { const l = Math.hypot(stick.dx, stick.dy); if (l > 8) { const k = Math.min(1, (l - 8) / 45); dx += stick.dx / l * k; dy += stick.dy / l * k; } }
   const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } return { dx, dy };
 }
@@ -323,8 +358,8 @@ function sim(dt: number, scene: Phaser.Scene) {
   S.time += dt; S.hitT += dt; if (S.inv > 0) S.inv -= dt; if (S.strike > 0) S.strike -= dt; if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').textContent = ''; }
   // Bewegung
   const { dx, dy } = dirInput(); let sp = 170 * speedMul();
-  const boosting = (boostHeld || keys[' '] || keys['shift']) && S.energy > 1 && (dx || dy);
-  if (boosting) { sp *= 1.6; S.energy -= boostCost() * dt; } else S.energy = Math.min(100, S.energy + 15 * dt);
+  const jets = organs('jet'); const boosting = jets.length > 0 && (boostHeld || keys[' '] || keys['shift']) && S.energy > 1 && (dx || dy);
+  if (boosting) { sp *= 1.5 + 0.15 * TIERMULT[jets[0].tier]; S.energy -= boostCost() * dt; } else S.energy = Math.min(100, S.energy + 15 * dt);
   let tx = dx * sp, ty = dy * sp;
   if (S.tap && S.strike > 0 && aim.down) { const a = Math.atan2(aim.y - S.y, aim.x - S.x); tx = Math.cos(a) * sp * 1.5; ty = Math.sin(a) * sp * 1.5; }
   S.vx += (tx - S.vx) * Math.min(1, dt * 6); S.vy += (ty - S.vy) * Math.min(1, dt * 6);
@@ -334,6 +369,7 @@ function sim(dt: number, scene: Phaser.Scene) {
   const hr = gR(S.body[0]);
   for (const o of obstacles) { const d = Math.hypot(S.x - o.x, S.y - o.y); if (d < o.r + hr) { S.x = o.x + (S.x - o.x) / d * (o.r + hr); S.y = o.y + (S.y - o.y) / d * (o.r + hr); } }
   layout(dt, false);
+  nearSt = null; for (const st of stations) if (Math.hypot(S.x - st.x, S.y - st.y) < USE_R) nearSt = st;
   // Regeneration, Blase
   for (const g of organs('regen')) S.hp = Math.min(maxHp(), S.hp + 1.5 * pw(g) * dt);
   const bl = organs('blase'); if (bl.length) { const mx = bl.reduce((a, g) => a + 30 * pw(g), 0); if (S.hitT > 2.5) S.shield = Math.min(mx, S.shield + 8 * dt); S.shield = Math.min(S.shield, mx); } else S.shield = 0;
@@ -400,7 +436,8 @@ function sim(dt: number, scene: Phaser.Scene) {
     else if (dp < (e.alert ? 1400 : 650) || e.boss) { e.alert = true; let spd = e.speed * (e.boss && e.hp < e.maxhp / 2 ? 1.3 : 1); if (e.dash > 0) { e.dash -= dt; tvx = Math.cos(e.dashAng) * spd * 3; tvy = Math.sin(e.dashAng) * spd * 3; } else { tvx = dxp / dp * spd; tvy = dyp / dp * spd; } }
     else { e.wander += rnd(-1, 1) * dt * 2; tvx = Math.cos(e.wander) * e.speed * 0.4; tvy = Math.sin(e.wander) * e.speed * 0.4; }
     e.vx += (tvx * slow - e.vx) * Math.min(1, dt * 3); e.vy += (tvy * slow - e.vy) * Math.min(1, dt * 3);
-    e.x += e.vx * dt; e.y += e.vy * dt; if (Math.hypot(e.vx, e.vy) > 5) e.ang = Math.atan2(e.vy, e.vx);
+    e.x += e.vx * dt; e.y += e.vy * dt;
+    for (const st of stations) { const sd = Math.hypot(e.x - st.x, e.y - st.y); if (sd < STATION_R && !e.boss) { e.x += (e.x - st.x) / (sd || 1) * 260 * dt; e.y += (e.y - st.y) / (sd || 1) * 260 * dt; } } if (Math.hypot(e.vx, e.vy) > 5) e.ang = Math.atan2(e.vy, e.vx);
     let px = e.x, py = e.y; for (const s of e.segs) { const ddx = px - s.x, ddy = py - s.y, d = Math.hypot(ddx, ddy) || 1; const want = (px === e.x ? e.r : s.r) * 1.1 + s.r * 0.6; if (d > want) { s.x = px - ddx / d * want; s.y = py - ddy / d * want; } px = s.x; py = s.y; }
     // Angriffe
     if (e.stun <= 0) {
@@ -416,7 +453,8 @@ function sim(dt: number, scene: Phaser.Scene) {
   for (const f of foods) {
     const d = Math.hypot(f.x - head.x, f.y - head.y);
     if (mg > 0 && d < mg + 40) { f.x += (head.x - f.x) / d * 160 * dt; f.y += (head.y - f.y) / d * 160 * dt; }
-    if (d < mr + f.r) { const v = f.v * (f.t === 2 ? ml.meat : ml.plant) * dnaMul(); addDna(v); f.v = 0; if (v >= 3) floatText(f.x, f.y, '+' + Math.round(v), '#cf8'); }
+    if (d < mr + f.r && f.t === 3) { f.v = 0; S.pendMut++; S.openMut = true; say('Genkapsel!', 2); }
+    else if (d < mr + f.r) { const v = f.v * (f.t === 2 ? ml.meat : ml.plant) * dnaMul(); addDna(v); f.v = 0; if (v >= 3) floatText(f.x, f.y, '+' + Math.round(v), '#cf8'); }
   }
   foods = foods.filter(f => f.v > 0 && Math.hypot(f.x - S.x, f.y - S.y) < 2100);
   let plank = 0, alg = 0; for (const f of foods) { if (f.t === 0) plank++; else if (f.t === 1) alg++; }
@@ -429,7 +467,7 @@ function sim(dt: number, scene: Phaser.Scene) {
   if (S.stageDna >= goalDna() && isBossStage() && !S.bossSpawned) spawnBoss();
   if (!isBossStage() && S.stageDna >= goalDna() && !S.stageClear) { S.stageClear = true; stageDone(); return; }
   if (isBossStage() && S.bossSpawned && !S.bossAlive && !S.stageClear) { S.stageClear = true; stageDone(); return; }
-  if (S.pendMut > 0) { mutMenu(); return; }
+  if (S.openMut) { S.openMut = false; mutMenu(); return; }
   // Tod
   if (S.hp <= 0) {
     if (S.respawns > 0) { S.respawns--; S.hp = maxHp() * 0.6; S.inv = 2.5; enemies = enemies.filter(e => Math.hypot(e.x - S.x, e.y - S.y) > 500); say('Respawn! Noch ' + S.respawns + ' übrig', 2.5); }
@@ -440,7 +478,7 @@ function sim(dt: number, scene: Phaser.Scene) {
 let arcs: { x1: number; y1: number; x2: number; y2: number; t: number }[] = [];
 function stageDone() {
   if (S.stufe >= 6) { endRun(true); return; }
-  if (isBossStage()) { S.dna += 0; bossCardThen(); } else { say('Stufe geschafft!', 1.5); openEditor(); }
+  if (isBossStage()) { bossCardThen(); } else { say('Stufe geschafft!', 1.5); nextStageFlow(); }
 }
 function bossCardThen() { bossCard(); }
 
@@ -452,7 +490,7 @@ class Main extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.down(p));
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.move(p));
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.up(p));
-    window.addEventListener('keydown', e => { const k = e.key.toLowerCase(); keys[k] = true; if (k === 't') toggleMode(); if (k === 'p' || k === 'escape') togglePause(); if (k === ' ') e.preventDefault(); });
+    window.addEventListener('keydown', e => { const k = e.key.toLowerCase(); keys[k] = true; if (k === 't') toggleMode(); if (k === 'e') useStation(); if (k === 'p' || k === 'escape') togglePause(); if (k === ' ') e.preventDefault(); });
     window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
     window.addEventListener('blur', () => { if (S.state === 'play') togglePause(); });
     this.scale.on('resize', () => this.setZoom()); this.setZoom();
@@ -465,7 +503,9 @@ class Main extends Phaser.Scene {
     }
     if (S.state !== 'play') return;
     const w = this.cameras.main.getWorldPoint(p.x, p.y);
-    if (S.tap && p.x > this.scale.width * 0.5 && aim.id < 0) { aim = { id: p.id, x: w.x, y: w.y, down: true }; S.strike = 0.5; return; }
+    const tiltMode = meta.ctrl === 'tilt' && tilt.got;
+    if (S.tap && (tiltMode || p.x > this.scale.width * 0.5) && aim.id < 0) { aim = { id: p.id, x: w.x, y: w.y, down: true }; S.strike = 0.5; return; }
+    if (tiltMode) return;
     if (stick.id < 0) { stick.id = p.id; stick.ox = p.x; stick.oy = p.y; stick.dx = stick.dy = 0; const el = $('stick'); el.style.display = 'block'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; }
   }
   move(p: Phaser.Input.Pointer) {
@@ -484,7 +524,7 @@ class Main extends Phaser.Scene {
     this.cameras.main.setZoom(Math.min(this.scale.width, this.scale.height) / 560 * (S.state === 'editor' ? 1.7 : 1));
     if (S.state === 'editor') { let cx = 0, cy = 0; for (const g of S.body) { cx += g.x; cy += g.y; } const z = this.cameras.main.zoom; this.cameras.main.centerOn(cx / S.body.length, cy / S.body.length + this.scale.height * 0.2 / z); }
     else this.cameras.main.centerOn(S.x, S.y);
-    this.draw(); this.hud();
+    this.draw(); this.hud(); this.radar();
   }
   draw() {
     const g = this.gfx; g.clear(); const cam = this.cameras.main; const v = cam.worldView;
@@ -493,7 +533,7 @@ class Main extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.07); const cs = 140; for (let gx = Math.floor(v.x / cs); gx <= Math.floor(v.right / cs); gx++) for (let gy = Math.floor(v.y / cs); gy <= Math.floor(v.bottom / cs); gy++) { const h = Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453; const f = h - Math.floor(h); g.fillCircle(gx * cs + f * cs, gy * cs + ((f * 7) % 1) * cs, 1.5 + f * 2); }
     g.lineStyle(6, 0x66aacc, 0.5); g.strokeCircle(0, 0, WORLD_R); g.lineStyle(2, 0xffffff, 0.06); g.strokeCircle(0, 0, ZONES[0].r); g.strokeCircle(0, 0, ZONES[1].r);
     for (const o of obstacles) { if (o.x + o.r < v.x || o.x - o.r > v.right || o.y + o.r < v.y || o.y - o.r > v.bottom) continue; g.fillStyle(0x1c5a3a, 1); g.fillCircle(o.x, o.y, o.r); g.fillStyle(0x2a8a50, 1); g.fillCircle(o.x - o.r * 0.2, o.y - o.r * 0.2, o.r * 0.6); }
-    for (const f of foods) { if (f.x < v.x || f.x > v.right || f.y < v.y || f.y > v.bottom) continue; g.fillStyle(f.t === 2 ? 0xff8a70 : f.t === 1 ? 0x5fe07a : 0xb8f8d0, 1); g.fillCircle(f.x, f.y, f.r); }
+    for (const f of foods) { if (f.x < v.x || f.x > v.right || f.y < v.y || f.y > v.bottom) continue; g.fillStyle(f.t === 3 ? 0xff60ff : f.t === 2 ? 0xff8a70 : f.t === 1 ? 0x5fe07a : 0xb8f8d0, 1); g.fillCircle(f.x, f.y, f.r); if (f.t === 3) { g.lineStyle(2, 0xffffff, 0.8); g.strokeCircle(f.x, f.y, f.r + 4 + Math.sin(S.time * 6) * 2); } }
     for (const e of enemies) {
       const cs2 = circles(e); for (let i = cs2.length - 1; i >= 0; i--) { const c = cs2[i]; g.fillStyle(e.flash > 0 ? 0xffffff : e.color, e.stun > 0 ? 0.55 : 1); g.fillCircle(c.x, c.y, c.r); if (i === 0) { g.lineStyle(e.elite || e.boss ? 3 : 1.5, e.elite ? 0xffe040 : 0x000000, 0.7); g.strokeCircle(c.x, c.y, c.r); g.fillStyle(0x000000, 0.8); g.fillCircle(c.x + Math.cos(e.ang + 0.6) * c.r * 0.5, c.y + Math.sin(e.ang + 0.6) * c.r * 0.5, c.r * 0.15); g.fillCircle(c.x + Math.cos(e.ang - 0.6) * c.r * 0.5, c.y + Math.sin(e.ang - 0.6) * c.r * 0.5, c.r * 0.15); } }
       if (e.gift > 0) { g.lineStyle(2, 0xb060ff, 0.8); g.strokeCircle(e.x, e.y, e.r + 4); } if (e.blut > 0) { g.lineStyle(2, 0xff3030, 0.8); g.strokeCircle(e.x, e.y, e.r + 7); }
@@ -501,6 +541,10 @@ class Main extends Phaser.Scene {
     }
     for (const q of projs) { g.fillStyle(q.color, 1); g.fillCircle(q.x, q.y, q.r); }
     for (const a of arcs) { g.lineStyle(2, 0x9cf0ff, 1); g.lineBetween(a.x1, a.y1, a.x2, a.y2); }
+    for (const st of stations) { if (st.x < v.x - 300 || st.x > v.right + 300 || st.y < v.y - 300 || st.y > v.bottom + 300) continue;
+      g.lineStyle(2, st.kind === 'werk' ? 0x66ffcc : 0xffd060, 0.25); g.strokeCircle(st.x, st.y, STATION_R);
+      if (st.kind === 'werk') { g.fillStyle(0x2a6a5a, 1); g.fillCircle(st.x, st.y, 42); g.lineStyle(4, 0x66ffcc, 1); g.strokeCircle(st.x, st.y, 42); g.lineStyle(3, 0x66ffcc, 1); g.lineBetween(st.x - 20, st.y, st.x + 20, st.y); g.lineBetween(st.x, st.y - 20, st.x, st.y + 20); }
+      else { g.fillStyle(0x6a5a20, 1); g.fillRect(st.x - 34, st.y - 34, 68, 68); g.lineStyle(4, 0xffd060, 1); g.strokeRect(st.x - 34, st.y - 34, 68, 68); g.fillStyle(0xffd060, 1); g.fillCircle(st.x, st.y, 14); } }
     // Spieler
     if (S.state !== 'menu' && S.body.length) {
       for (let i = 0; i < S.copies; i++) if (copyPos[i]) { g.fillStyle(0x70e8ff, 0.7); g.fillCircle(copyPos[i].x, copyPos[i].y, 8); }
@@ -522,22 +566,42 @@ class Main extends Phaser.Scene {
     for (let i = 0; i < 24; i++) { const t = this.labels[i]; if (t) t.setVisible(false); }
     texts.forEach((t, i) => { let l = this.labels[i]; if (!l) { l = this.add.text(0, 0, '', { fontSize: '14px', color: '#fff', stroke: '#000', strokeThickness: 3 }); this.labels[i] = l; } if (i >= 24 || !t.s) return; l.setVisible(true).setText(t.s).setColor(t.color).setPosition(t.x - 20, t.y - 20 - (1 - t.t) * 30); });
   }
+  radar() {
+    const c = $('radar') as HTMLCanvasElement; const w = window.innerWidth, h = window.innerHeight; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const x = c.getContext('2d')!; x.clearRect(0, 0, w, h); if (S.state !== 'play') return;
+    const R = Math.min(w, h) * 0.4, cx = w / 2, cy = h / 2;
+    x.strokeStyle = 'rgba(255,255,255,0.14)'; x.lineWidth = 8; x.beginPath(); x.arc(cx, cy, R, 0, 6.2832); x.stroke();
+    const mark = (tx: number, ty: number, kind: number) => {
+      const dx = tx - S.x, dy = ty - S.y, d = Math.hypot(dx, dy); if (d < 160) return; const a = Math.atan2(dy, dx);
+      const near = d < 700 ? 0 : d < 1500 ? 1 : 2; const size = [11, 8, 5.5][near], alpha = [0.85, 0.6, 0.35][near];
+      x.save(); x.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R); x.rotate(a); x.globalAlpha = alpha;
+      if (kind === 0) { x.fillStyle = '#66ffcc'; x.beginPath(); x.arc(0, 0, size, 0, 6.2832); x.fill(); }
+      else if (kind === 1) { x.fillStyle = '#ffd060'; x.fillRect(-size, -size, size * 2, size * 2); }
+      else { x.fillStyle = '#ff4060'; x.beginPath(); x.moveTo(size * 1.4, 0); x.lineTo(-size, -size); x.lineTo(-size, size); x.closePath(); x.fill(); }
+      x.restore();
+    };
+    for (const st of stations) mark(st.x, st.y, st.kind === 'werk' ? 0 : 1);
+    for (const e of enemies) if ((e.role === 3 || e.boss) && Math.hypot(e.x - S.x, e.y - S.y) < 2200) mark(e.x, e.y, 2);
+  }
   hud() {
     if (S.state === 'menu') { $('hud').style.display = 'none'; $('btns').style.display = 'none'; return; }
     $('hud').style.display = 'block'; $('btns').style.display = S.state === 'play' || S.state === 'pause' ? 'flex' : 'none';
     ($('lp').style as CSSStyleDeclaration).width = clamp(S.hp / maxHp(), 0, 1) * 100 + '%';
-    ($('en').style as CSSStyleDeclaration).width = S.energy + '%';
+    const hasJet = organs('jet').length > 0; ($('en').style as CSSStyleDeclaration).width = S.energy + '%'; $('en').parentElement!.style.display = hasJet ? 'block' : 'none';
+    $('boost').style.display = hasJet ? 'block' : 'none'; $('bcal').style.display = meta.ctrl === 'tilt' ? 'block' : 'none';
+    const ba = $('bact'); ba.style.display = nearSt && S.state === 'play' ? 'block' : 'none'; if (nearSt) ba.textContent = (nearSt.kind === 'werk' ? 'Werkstatt öffnen (E)' : 'Händler (E)');
     ($('mu').style as CSSStyleDeclaration).width = clamp(S.mutBar / L.mutThreshold(S.mutN), 0, 1) * 100 + '%';
     const z = zoneAt(S.x, S.y);
     const s1 = `LP ${Math.round(S.hp)}${S.shield > 0 ? ' +' + Math.round(S.shield) : ''} · KP ${kpNow()}/${kpMax()}`;
-    const s2 = `DNA ${Math.round(S.dna)}<br>Größe ${totalGP()} · Klasse ${klasse()}`;
+    const s2 = `DNA ${Math.round(S.dna)}<br>Größe ${totalGP()} · Klasse ${klasse()}${S.pendMut > 0 ? '<br><span style="color:#8f8">Mutation bereit: ' + S.pendMut + '</span>' : ''}`;
     const s3 = `Stufe ${S.stufe}/6 · ${z.name} · ${isBossStage() ? (S.bossSpawned ? 'BOSS!' : Math.floor(S.stageDna) + '/' + goalDna() + ' DNA bis Boss') : Math.floor(S.stageDna) + '/' + goalDna() + ' DNA'}`;
     const k = s1 + s2 + s3; if (k !== this.lastHud) { this.lastHud = k; $('i1').textContent = s1; $('i2').innerHTML = s2; $('i3').textContent = s3; }
   }
 }
+function useStation() { if (S.state !== 'play' || !nearSt) return; if (nearSt.kind === 'werk') openEditor(nearSt); else shopMenu(nearSt); }
 function toggleMode() { S.tap = !S.tap; $('bmode').textContent = S.tap ? 'Tippen' : 'Auto'; $('bmode').classList.toggle('on', S.tap); }
 function togglePause() {
-  if (S.state === 'play') { S.state = 'pause'; card(`<h2>Pause</h2><div class="row"><button data-act="resume">Weiter</button><button data-act="menu">Run abbrechen</button></div>`); }
+  if (S.state === 'play') { S.state = 'pause'; card(`<h2>Pause</h2><div class="row"><button data-act="resume">Weiter</button>${meta.ctrl === 'tilt' ? '<button data-act="kalib">Neigung neu nullen</button>' : ''}<button data-act="menu">Run abbrechen</button></div>`); }
   else if (S.state === 'pause') { hideCard(); S.state = 'play'; }
 }
 
@@ -545,7 +609,7 @@ function togglePause() {
 $('card').addEventListener('click', ev => {
   const b = (ev.target as HTMLElement).closest('[data-act]') as HTMLElement | null; if (!b || (b as HTMLButtonElement).disabled) return;
   const act = b.dataset.act!, v = b.dataset.v || '';
-  if (act === 'start') { hideCard(); newRun(); }
+  if (act === 'start') { initTilt(); hideCard(); newRun(); calibrate(); }
   else if (act === 'menu') { if (S.state === 'pause') { S.state = 'end'; } startMenu(); }
   else if (act === 'align') { meta.align = v as Align; saveMeta(); startMenu(); }
   else if (act === 'maul') { meta.maul = v; saveMeta(); startMenu(); }
@@ -556,13 +620,18 @@ $('card').addEventListener('click', ev => {
   else if (act === 'g_food') { const c = 25 * (meta.dnaLvl + 1); if (meta.erbgut >= c) { meta.erbgut -= c; meta.dnaLvl++; saveMeta(); startMenu(); } }
   else if (act === 'mut') applyMut(b.dataset.k!, v);
   else if (act === 'resume') togglePause();
-  else if (act === 'boss') { placeOrgan(v, 2); S.dna += 150; hideCard(); openEditor(); }
+  else if (act === 'buy' && nearSt) { const have = S.body.find(g => g.organ === v); const cost = have ? L.upgradePrice(shopPrice(v), (have.tier + 1) as 2 | 3) : shopPrice(v); if (S.dna >= cost) { S.dna -= cost; placeOrgan(v); shopMenu(nearSt); } }
+  else if (act === 'redeem') { hideCard(); mutMenu(); }
+  else if (act === 'shopclose') { hideCard(); S.state = 'play'; S.inv = 0.5; }
+  else if (act === 'ctrl') { meta.ctrl = v; saveMeta(); startMenu(); }
+  else if (act === 'kalib') { calibrate(); togglePause(); }
+  else if (act === 'boss') { placeOrgan(v, 2); S.dna += 150; hideCard(); nextStageFlow(); }
   else if (act === 'gab') { if (v === 'calm') { S.enemyMult = 0.75; S.stageMult = 0.9; } else { S.enemyMult = 1.4; S.stageMult = 1.3; S.elitePlus = 2; } hideCard(); startStage(); }
 });
 $('panel').addEventListener('click', ev => { const b = (ev.target as HTMLElement).closest('[data-act]') as HTMLButtonElement | null; if (b && !b.disabled) editorAct(b.dataset.act!); });
 const boostEl = $('boost'); boostEl.addEventListener('pointerdown', e => { boostHeld = true; e.preventDefault(); }); window.addEventListener('pointerup', () => { boostHeld = false; });
-$('bmode').addEventListener('click', toggleMode); $('bpause').addEventListener('click', togglePause);
+$('bact').addEventListener('click', useStation); $('bcal').addEventListener('click', calibrate); $('bmode').addEventListener('click', toggleMode); $('bpause').addEventListener('click', togglePause);
 
 new Phaser.Game({ type: Phaser.AUTO, parent: 'g', backgroundColor: '#0b3a52', scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight }, scene: Main, input: { activePointers: 3 }, render: { antialias: true } });
 startMenu();
-(window as unknown as { __ur: unknown }).__ur = { S, enemies: () => enemies, addDna, mkEnemy, editorAct, startStage, newRun, foods: () => foods, giveDna: (n: number) => { S.dna += n; }, kill: () => { enemies.forEach(e => e.hp = 0); }, setStage: (n: number) => { S.stufe = n; startStage(); } };
+(window as unknown as { __ur: unknown }).__ur = { stations, tilt, useStation, S, enemies: () => enemies, addDna, mkEnemy, editorAct, startStage, newRun, foods: () => foods, giveDna: (n: number) => { S.dna += n; }, kill: () => { enemies.forEach(e => e.hp = 0); }, setStage: (n: number) => { S.stufe = n; startStage(); } };
