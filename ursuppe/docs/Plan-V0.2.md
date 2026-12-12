@@ -5,7 +5,7 @@ Ausführung: **Sonnet mittel**, nur die markierten Etappen **Opus mittel**. Einf
 
 ## 1 Ziel & Umfang
 
-**Ziel:** Das Spiel fühlt sich runder an (Gegnerdruck fair und lesbar, Treffer spürbar, Waffen treffen verlässlich) und bekommt die Inhalte aus der Inhaltsliste: 48 Organe mit Seltenheit, 8 Evolutionen, 32 Mutationen, Zustände und Reaktionen, mehr Mäuler, Ausrichtungen, Gliedtypen, Gabelungen, Genom-Upgrades und 5 Gegnerarten.
+**Ziel:** Das Spiel fühlt sich runder an (Gegnerdruck fair und lesbar, Treffer spürbar, Waffen treffen verlässlich). Die Welt lebt: Gegner streifen umher und jagen kleinere Gegner, und keine zwei Kreaturen stehen am selben Ort. Wachsen macht stärker, schneller und zäher, und wer viel aufrüstet, ohne zu wachsen, bekommt am Run-Ende weniger Erbgut. Außerdem bekommt das Spiel die Inhalte aus der Inhaltsliste: 48 Organe mit Seltenheit, 8 Evolutionen, 32 Mutationen, Zustände und Reaktionen, mehr Mäuler, Ausrichtungen, Gliedtypen, Gabelungen, Genom-Upgrades und 5 Gegnerarten.
 
 **Nicht Teil:** neue Grafik (weiter Kreise, Linien, Bögen), Ton, Urfresser-Boss, Gegner mit eigenen Organen (Generator aus dem Konzept), Freischalt-Ziele, Artenbuch-Ausbau, Biom 2.
 
@@ -16,7 +16,7 @@ Alles liegt in `ursuppe/src/`. Phaser 3.90, TypeScript strikt, Vite mit Einzelda
 | Datei | Inhalt |
 |---|---|
 | `data.ts` (47 Z.) | `ORGANS` (15, Felder key, name, cat, tags, color, price, desc), `TIERMULT`, `ALIGNS` (4, je ein Start-Organ), `MAULS` (3, plant/meat), `STATMUTS` (5), `ZONES` (3, Faktor f 1/1.3/1.7), `WORLD_R` |
-| `logic.ts` (24 Z.) | reine Formeln: Klasse, KP, Preise, `enemyBudget = (6+4·kl+0,5·Stufe)·Rolle·Zone`, `enemyHp = 20·KP`, Erbgut |
+| `logic.ts` (24 Z.) | reine Formeln: Klasse, KP, Preise, `enemyBudget = (6+4·kl+0,5·Stufe)·Rolle·Zone`, `enemyHp = 20·KP`, `erbgut()` (Zeitfaktor `(Klasse+1)/(1+Minuten/4)`, gedeckelt 0,5–1,25; Käufe spielen keine Rolle) |
 | `logic.test.ts` | 6 Tests auf `logic.ts` |
 | `main.ts` (692 Z.) | alles andere, siehe Fundstellen |
 
@@ -30,6 +30,8 @@ Alles liegt in `ursuppe/src/`. Phaser 3.90, TypeScript strikt, Vite mit Einzelda
 - 106–151 Gegner: `mkEnemy`, `hurtEnemy`, `killEnemy`, `spawnEnemyNearPlayer`, `spawnBoss`, `enemyShoot`
 - 153–158 `hurtPlayer`
 - 161–175 `newRun`, `startStage` (6 Start-Spawns)
+- 181–192 `endRun` ruft `L.erbgut(…)` auf und zeigt den Endbildschirm
+- DNA wird ausgegeben in `editorActInner` (343–359, Hilfsfunktion `spend`; Wachstum sind nur `growg` und `growo`, Rückzahlungen bei `lenm`, `thickm`, `del`) und im Klick-Handler `buy` (Händler, ca. 677). Mutationen und Bosskarte kosten keine DNA.
 - 196–271 Menüs: `startMenu` (Genom), `offerCards` (Mutationsangebot), `organWeight`, `shopPrice`, `shopMenu`, `mutMenu`, `placeOrgan`, `applyMut`, `bossCard`, `gabelMenu`
 - 273–362 Editor: `renderEditor` (Reiter Form/Organe/Größe), Rückgängig-Schnappschüsse per JSON, `editorActInner`
 - 396–403 `nearestEnemyCirc`, `fireBolt`
@@ -53,6 +55,8 @@ Alles liegt in `ursuppe/src/`. Phaser 3.90, TypeScript strikt, Vite mit Einzelda
 12. **Preise uneinheitlich:** Aufwerten kostet in der Werkstatt den Grundpreis, beim Händler den Preis mit Klassenfaktor.
 13. **Resonanz** zählt jedes Nachbarorgan, laut Konzept nur gleiche Gattung oder gleichen Zustand.
 14. **Bosskarte** zieht aus allen Organen, laut Konzept nur seltene und epische.
+15. **Gegner leben nur für den Spieler:** Sie wandern ziellos oder jagen den Spieler, interagieren aber nie miteinander (kein Jagen, kein Fliehen voreinander, keine Kollision).
+16. **Wachsen hat kaum Anreiz:** Ein Größenpunkt gibt nur +12 LP und einen größeren Körper. Erbgut hängt nicht davon ab, wofür die DNA ausgegeben wurde.
 
 ## 3 Lösungsansatz & Architektur
 
@@ -64,6 +68,10 @@ Zuerst werden nur Zahlen und kleine Regeln an den bestehenden Stellen geändert 
 
 **Zustände (Etappe 8):** `Enemy` bekommt ein Feld `st` mit Timern und Stärken für gift (mit Stapeln), blut, nass, strom, brennt, zer, weak, mark, blind und stun. Eine Funktion `applyStatus(e, …)` setzt Zustände und prüft dabei die Reaktionen. `hurtEnemy` bekommt ein Optionsobjekt (Quelle `melee`/`shot`/`aura`/`dot`, Zustände, Betäubung, Rückstoß samt Richtung). Schadensmultiplikatoren für zerfressen und markiert sowie Kritische Treffer liegen zentral in `hurtEnemy`.
 
+**Lebende Welt (Etappen 2 und 2b):** Jeder Gegner bekommt einen Modus: `streifen` (umherziehen, Nahrung ansteuern), `jagen` (Ziel ist der Spieler oder ein kleinerer Gegner), `fliehen` (vor dem Spieler oder einem größeren Gegner). Das Ziel wird alle 0,5 s neu gewählt, nicht in jedem Frame. Als Größe dient das Budget. Gegner können Gegner verletzen und fressen. Kollision gilt für alle Kreaturen und wird nach Masse (Radius²) aufgeteilt: Schwere werden weniger verschoben. Sie muss nicht perfekt sein, Hauptsache, es entstehen keine Stapel.
+
+**Wachstum und Erbgut (Etappen 1 und 4b):** Jeder Größenpunkt gibt Schaden, LP und Tempo (Formeln in `logic.ts`). Zusätzlich zählt der Run, wie viel DNA in Wachstum und wie viel in andere Upgrades geflossen ist. Daraus entsteht die **Erbgut-Effizienz**, die am Run-Ende auf das Erbgut wirkt und im Editor live angezeigt wird. So ist der Anreiz zu wachsen jederzeit sichtbar.
+
 **Reine Logik** wie Gegnerwerte, Gewichte nach Seltenheit, Zielvorhalt und Kegelprüfung kommt nach `logic.ts` und bekommt Tests in `logic.test.ts`.
 
 ## 4 Offene Entscheidungen
@@ -72,7 +80,7 @@ Für jede Frage gibt es eine Empfehlung. Ohne Antwort gilt die Empfehlung.
 
 1. **Nahkampf nur in Zeigrichtung** (Stachel, Haken, Kiefer, Stoßzahn, Rammsporn, Zange)? Empfehlung: ja, ±70°, wie im Konzept. Folge: Ein Stachel am Schwanz trifft Verfolger, am Kopf trifft er beim Rammen.
 2. **Veröffentlichen:** Soll jeder Zwischenstand sofort unter dem geteilten Link erscheinen? Empfehlung: Nein. Ein eigener Testlink bis Etappe 17, danach ersetzt V0.2 den bestehenden Link.
-3. **Am Stück arbeiten?** Empfehlung: Etappen 1–4 am Stück, danach Prüfpunkt A (du testest auf dem A54), dann 5–17 am Stück mit einer Testversion am Ende.
+3. **Am Stück arbeiten?** Empfehlung: Etappen 1–4b am Stück, danach Prüfpunkt A (du testest auf dem A54), dann 5–17 am Stück mit einer Testversion am Ende.
 4. **Spielstand:** Erbgut und Genom bleiben erhalten (gleicher Speicherschlüssel, neue Felder mit Standardwert). Empfehlung: ja.
 
 **Stolperfallen für den Ausführenden**
@@ -85,24 +93,39 @@ Für jede Frage gibt es eine Empfehlung. Ohne Antwort gilt die Empfehlung.
 - Händlerangebote werden je Station als Schlüssel gespeichert (`st.offers`). Eine Evolutionskarte kommt als zusätzliches Angebot dazu und nicht in diese Liste.
 - Tippen-Modus: Geschoss-, Kegel-, Ketten-, Strahl- und Minenorgane feuern nur bei Tippen. Aura-, Orbit- und Passivorgane wirken immer, Nahkampf nur während `S.strike`.
 - Kopien kopieren nur `bolt`-Organe (wie bisher Fernkampf) und den ersten Nahkampf-Kontakt.
+- Stirbt ein Gegner durch einen anderen Gegner, zählt das nicht als Kill des Spielers (kein Artenbuch, kein Jägerinstinkt, keine Genkapsel). `killEnemy` braucht dafür einen Parameter für die Todesursache.
+- Rückgängig im Editor (`Snap`/`restore`) muss die neuen Zähler für ausgegebene DNA mitsichern, sonst lässt sich die Erbgut-Effizienz durch Kaufen und Zurücknehmen verfälschen.
+- Gegner-gegen-Gegner-Prüfungen nur paarweise mit Vorprüfung über den Gesamtradius (Kopf bis letztes Segment), damit es auf dem Handy flüssig bleibt (Ziel: bis 30 Gegner ohne spürbaren Einbruch).
 
 ## 5 Etappen
 
 Jede Etappe endet mit `npm test` und `npm run build` ohne Fehler. Das gilt als Teil jedes Prüfkriteriums und wird unten nicht wiederholt. Startwerte stehen im Anhang.
 
 ### Etappe 1 – Gegnerwerte und Dichte (Sonnet mittel)
-- **Ziel:** Befunde 1, 2, 6 beheben, Zonen milder.
-- **Dateien:** `logic.ts`, `logic.test.ts`, `data.ts` (ZONES), `main.ts` (ROLEF, `mkEnemy`, `startStage`, Nachspawnen in `sim`).
-- **Schritte:** Neue Formeln aus Anhang A1 in `logic.ts` (`enemyBudget`, `enemyHp` mit ungerundetem Budget, `enemyContact`, `enemyShotDmg`, `enemyWant`). `mkEnemy` nutzt sie. Elite-Faktor nur einmal anwenden. ROLEF und Zonenfaktoren laut Anhang. Start-Spawns 5. Spieler-Schaden +5 % je Klasse in `dmgMul`.
-- **Prüfkriterium:** Tests prüfen: Elite-LP = 1,6 × normale LP; Ebenbürtig Klasse 0 Stufe 1 Zone 1 hat 108 LP; `enemyWant(1)` = 9, `enemyWant(6)` = 16.
+- **Ziel:** Befunde 1, 2, 6 beheben, Zonen milder, Wachsen macht stärker (Befund 16, erster Teil).
+- **Dateien:** `logic.ts`, `logic.test.ts`, `data.ts` (ZONES), `main.ts` (ROLEF, `mkEnemy`, `startStage`, Nachspawnen in `sim`, `dmgMul`, `speedMul`, `maxHp`).
+- **Schritte:** Neue Formeln aus Anhang A1 in `logic.ts` (`enemyBudget`, `enemyHp` mit ungerundetem Budget, `enemyContact`, `enemyShotDmg`, `enemyWant`). `mkEnemy` nutzt sie. Elite-Faktor nur einmal anwenden. ROLEF und Zonenfaktoren laut Anhang. Start-Spawns 5. Wachstumsboni als reine Funktionen `growDmg(gp)`, `growSpeed(gp)`, `growHp(gp)` (Anhang A1, Zeile Wachstum); `dmgMul`, `speedMul` und `maxHp` nutzen sie. Im Editor zeigen die Knöpfe „Glied wachsen“ und „Organismus wachsen“ den Zugewinn (Schaden, Leben, Tempo) als Vorschau.
+- **Prüfkriterium:** Tests prüfen: Elite-LP = 1,6 × normale LP; Ebenbürtig Klasse 0 Stufe 1 Zone 1 hat 108 LP; `enemyWant(1)` = 9, `enemyWant(6)` = 16; `growDmg(10)` = 1,15, `growSpeed(40)` = 1,15 (Deckel).
 - **Abhängig von:** –
 
 ### Etappe 2 – Gegnerverhalten (Sonnet mittel)
 - **Ziel:** Befunde 3, 4, 5.
 - **Dateien:** `main.ts` (`sim` Gegner-KI, Kontaktschaden, `hurtPlayer`).
-- **Schritte:** Aggro-Radius je Rolle (Anhang A1), Ebenbürtige grasen sonst umher und werden durch eigenen Treffer wach (`alert`). Spur verlieren über 1100 px (nicht bei Bossen). Abstand zwischen Gegnerköpfen: überlappende Köpfe auseinanderschieben. Kollision mit dem Spieler: Gegnerkreise werden aus Spielergliedern herausgeschoben. Kontaktschaden je Gegner alle 0,5 s, dazu globale Gnadenzeit 0,15 s nach jedem Kontakttreffer.
-- **Prüfkriterium:** Im Browser liegen nach 30 s Stufe 1 keine zwei Gegner deckungsgleich und kein Gegner im Spielerkörper. Ebenbürtige in 500 px Abstand jagen nicht. Werden sie angeschossen, jagen sie.
+- **Schritte:** Aggro-Radius je Rolle (Anhang A1), Ebenbürtige werden durch eigenen Treffer wach (`alert`). Spur verlieren über 1100 px (nicht bei Bossen). **Kollision aller Kreaturen untereinander:** Kopf und Segmente jedes Gegners gegen Kopf und Segmente aller anderen, Verschiebung nach Masse aufgeteilt (Anhang A1); Bosse werden von Kleinen nicht verschoben. Kollision mit dem Spieler: Gegnerkreise werden aus Spielergliedern herausgeschoben, viel schwerere Gegner (Titan, Boss) schieben den Spieler anteilig mit. Kontaktschaden je Gegner alle 0,5 s, dazu globale Gnadenzeit 0,15 s nach jedem Kontakttreffer.
+- **Prüfkriterium:** Im Browser liegen nach 60 s Stufe 1 mit 20 erzeugten Gegnern (`__ur.mkEnemy`) keine zwei Gegner übereinander und kein Gegner im Spielerkörper. Ebenbürtige in 500 px Abstand jagen den Spieler nicht. Werden sie angeschossen, jagen sie. Die Bildrate bleibt mit 30 Gegnern im Desktop-Browser über 55 fps.
 - **Abhängig von:** 1
+
+### Etappe 2b – Umherstreifen und Jagd unter Gegnern (Sonnet mittel)
+- **Ziel:** Befund 15: Gegner leben auch ohne Spieler.
+- **Dateien:** `main.ts` (`Enemy` um `mode`, `target`, `retarget` erweitern; Gegner-KI und Kontaktschaden in `sim`; `killEnemy`; `draw` optional kleiner Richtungsstrich beim Jagen), `logic.ts` (+ Test `canHunt`).
+- **Schritte:**
+  1. Modus `streifen`: Kurs ändert sich langsam zufällig, Tempo 40 %; liegt eine Alge oder ein Fleischbrocken in 200 px, steuert der Gegner sie an und frisst sie (Nahrung verschwindet).
+  2. Alle 0,5 s Ziel wählen, in dieser Reihenfolge: fliehen vor einem größeren Gegner oder dem Spieler (nur Beute und Gegner unter 60 % der Spielergröße), Spieler jagen (Aggro-Regeln aus Etappe 2), kleineren Gegner jagen (`canHunt`: Ziel hat höchstens 60 % des eigenen Budgets, liegt in 300 px, ist kein Boss und keine Kolonie), sonst streifen.
+  3. Jagd: Tempo 85 %, Kontakt verursacht Kontaktschaden am Ziel (gleicher Takt wie gegen den Spieler).
+  4. Gegner frisst Gegner: Jäger heilt 30 % seiner LP, sein Budget steigt um 10 % (Radius wächst mit, höchstens + 50 % gegenüber dem Start). Das Opfer lässt die Hälfte der üblichen Fleischbrocken fallen, damit der Spieler mitfressen kann.
+  5. Beute flieht auch vor größeren Gegnern (ab 200 px).
+- **Prüfkriterium:** Test für `canHunt`. Im Browser mit `__ur.mkEnemy` einen Jäger und zwei Beute nebeneinander erzeugen, Spieler weit weg: Der Jäger jagt und frisst eine Beute innerhalb von 20 s, Fleisch liegt danach dort. Ohne Beute in der Nähe streift er umher und frisst Algen. Gegner-Kills zählen nicht als Spieler-Kills.
+- **Abhängig von:** 2
 
 ### Etappe 3 – Treffer-Feedback (Sonnet mittel)
 - **Ziel:** Befund 9 und Spielgefühl beim Getroffenwerden.
@@ -114,9 +137,20 @@ Jede Etappe endet mit `npm test` und `npm run build` ohne Fehler. Das gilt als T
 ### Etappe 4 – Waffenhandling (Sonnet mittel)
 - **Ziel:** Befunde 7, 8, 10, Entscheidung 1.
 - **Dateien:** `logic.ts` (+ Tests: `leadAngle`, `inCone`), `main.ts` (Organe in `sim`, `nearestEnemyCirc`, Gegnerangriffe).
-- **Schritte:** Vorhalt: Zielwinkel aus Gegnerposition, -geschwindigkeit und Geschosstempo (reine Funktion). Zielvorrang: Gegner, die dich jagen, zählen als 150 px näher. Nahkampf-Kegel ±70° für Stachel und Haken (Sichel und Dorn rundum). Rückstoß bei Nahkampftreffern. Jäger: 0,35 s Vorwarnung vor dem Schuss (Gegner blinkt orange) und Ausfall auf kurze Distanz (Ausholen, Sprung, Abkühlung laut Anhang).
+- **Schritte:** Vorhalt: Zielwinkel aus Gegnerposition, -geschwindigkeit und Geschosstempo (reine Funktion). Zielvorrang: Gegner, die dich jagen, zählen als 150 px näher. Nahkampf-Kegel ±70° für Stachel und Haken (Sichel und Dorn rundum). Rückstoß bei Nahkampftreffern. Jäger: 0,35 s Vorwarnung vor dem Schuss (Gegner blinkt orange) und Ausfall auf kurze Distanz (Ausholen, Sprung, Abkühlung laut Anhang), auch gegen gejagte Gegner aus Etappe 2b.
 - **Prüfkriterium:** Tests für `leadAngle` (stehendes Ziel = direkter Winkel) und `inCone`. Im Browser trifft die Spuckdrüse fliehende Beute mehrmals hintereinander. Ein Stachel am Kopf trifft einen Gegner hinter dem Kopf nicht.
-- **Abhängig von:** 3
+- **Abhängig von:** 3, 2b
+
+### Etappe 4b – Erbgut-Effizienz: schnell wachsen lohnt sich (Sonnet mittel)
+- **Ziel:** Befund 16, zweiter Teil. Wer viele Upgrades kauft, ohne zu wachsen, bekommt am Run-Ende weniger Erbgut.
+- **Dateien:** `logic.ts` (+ Tests `erbgutEff`, angepasstes `erbgut`), `main.ts` (`S` um `dnaGrow` und `dnaOther`, `spend` in `editorActInner`, Klick-Handler `buy`, `Snap`/`restore`, `renderEditor`, `endRun`, `newRun`).
+- **Schritte:**
+  1. Zwei Zähler im Run: DNA für Wachstum (`growg`, `growo`) und DNA für alles andere (Umbau, Organe, Aufwerten, Kopien, Händlerkäufe). Rückzahlungen ziehen vom jeweiligen Zähler ab. Beide Zähler kommen in den Rückgängig-Schnappschuss.
+  2. Reine Funktion `erbgutEff(dnaGrow, dnaOther)` laut Anhang A1, Zeile Erbgut-Effizienz. `erbgut()` bekommt sie als zusätzlichen Faktor. Der bisherige Zeitfaktor bleibt, das Gesamtprodukt der Faktoren wird auf 0,4 bis 1,4 gedeckelt.
+  3. Anzeige: In der Kopfzeile des Editors steht „Erbgut-Effizienz X %“ (grün ab 100 %, gelb 75–99 %, rot darunter). Kaufknöpfe für Nicht-Wachstum zeigen bei sinkender Effizienz klein „Effizienz −Y %“.
+  4. Endbildschirm schlüsselt das Erbgut auf: Grundwert, Zeitfaktor, Effizienz, Gefahr.
+- **Prüfkriterium:** Tests: `erbgutEff(0, 0)` = 1,00; `erbgutEff(500, 0)` = 1,25; `erbgutEff(0, 2000)` ≈ 0,53; `erbgutEff(300, 700)` ≈ 0,96. Der erste Organkauf lässt die Effizienz nur leicht sinken, nicht sprunghaft auf 50 %. Im Browser ändert sich die Editor-Anzeige beim Kaufen und beim Rückgängig richtig, und der Endbildschirm zeigt die Aufschlüsselung.
+- **Abhängig von:** 1
 - **→ Prüfpunkt A:** Testversion bauen, auf Testlink veröffentlichen, Sebastian testet auf dem A54.
 
 ### Etappe 5 – Seltenheit und Angebote (Sonnet mittel)
@@ -192,14 +226,14 @@ Jede Etappe endet mit `npm test` und `npm run build` ohne Fehler. Das gilt als T
 ### Etappe 15 – Neue Gegnerarten (Sonnet mittel)
 - **Ziel:** Stachelkugel, Virenschwarm, Elektroqualle, Panzerwurm, Kolonie.
 - **Dateien:** `main.ts` (`Enemy.kind`, `mkEnemy`, `spawnEnemyNearPlayer`, KI und Angriffe in `sim`, `draw`).
-- **Schritte:** Werte und Auftreten laut Anhang A1. Elektroqualle zeigt vor der Entladung einen wachsenden Ring. Panzerwurm nimmt von vorn wenig Schaden (Kegelprüfung aus Etappe 4).
+- **Schritte:** Werte und Auftreten laut Anhang A1. Elektroqualle zeigt vor der Entladung einen wachsenden Ring. Panzerwurm nimmt von vorn wenig Schaden (Kegelprüfung aus Etappe 4). Einordnung in die Jagd aus Etappe 2b: Stachelkugel und Kolonie jagen nie und werden nicht gejagt; Virenschwarm jagt Beute; Elektroqualle und Panzerwurm jagen wie Ebenbürtige.
 - **Prüfkriterium:** `window.__ur.setStage(n)` für Stufe 1, 3, 4, 5: Die Arten erscheinen ab ihrer Stufe und verhalten sich wie beschrieben.
 - **Abhängig von:** 4, 8
 
 ### Etappe 16 – Gesamtbalancing mit Probelauf (**Opus mittel**)
 - **Ziel:** Werte aufeinander abstimmen.
 - **Dateien:** `data.ts`, `logic.ts`, Prüfskript `tools/balance.mjs` (Playwright, nicht im Build).
-- **Schritte:** Bot-Läufe je Ausrichtung messen: Zeit bis zum Kill je Rolle, erlittener Schaden pro Minute, Dauer je Stufe, DNA je Stufe. Zielwerte: Beute unter 1,5 s, Ebenbürtig 4–6 s, Elite 10–15 s, Boss 30–45 s mit typischem Build. Stufe 1–2 je 60–90 s. Ein Stufe-1-Run endet ohne Fehlspiel nicht vor Stufe 3. Organe mit DPS deutlich außerhalb ihrer Seltenheitsklasse (gewöhnlich ≈ 1, selten ≈ 1,3, episch ≈ 1,7) anpassen.
+- **Schritte:** Bot-Läufe je Ausrichtung messen: Zeit bis zum Kill je Rolle, erlittener Schaden pro Minute, Dauer je Stufe, DNA je Stufe. Zielwerte: Beute unter 1,5 s, Ebenbürtig 4–6 s, Elite 10–15 s, Boss 30–45 s mit typischem Build. Stufe 1–2 je 60–90 s. Ein Stufe-1-Run endet ohne Fehlspiel nicht vor Stufe 3. Zwei Bot-Strategien vergleichen („erst wachsen“ gegen „nur Organe kaufen“): Bei gleicher erreichter Stufe bringt „erst wachsen“ mindestens 30 % mehr Erbgut und ist im Kampf nicht deutlich schwächer. In ruhigen Phasen ist auf dem Bildschirm mindestens alle 30 s eine Jagd unter Gegnern zu sehen. Organe mit DPS deutlich außerhalb ihrer Seltenheitsklasse (gewöhnlich ≈ 1, selten ≈ 1,3, episch ≈ 1,7) anpassen.
 - **Prüfkriterium:** Messtabelle vorher/nachher im Bericht, alle Zielwerte im Bereich.
 - **Abhängig von:** 1–15
 
@@ -210,7 +244,7 @@ Jede Etappe endet mit `npm test` und `npm run build` ohne Fehler. Das gilt als T
 - **Prüfkriterium:** Geteilter Link zeigt V0.2, PR offen, Bericht mit Prüfliste ✓ und dem, was auf dem A54 zu testen ist.
 - **Abhängig von:** 16
 
-**Parallel möglich:** Inhaltlich sind 5, 6, 7 unabhängig von 1–4, ebenso 9, 10, 11, 13, 15 untereinander. Weil fast alles in `main.ts` liegt, ist die Reihenfolge oben trotzdem empfohlen.
+**Parallel möglich:** Inhaltlich sind 4b, 5, 6, 7 unabhängig von 2–4, ebenso 9, 10, 11, 13, 15 untereinander. Weil fast alles in `main.ts` liegt, ist die Reihenfolge oben trotzdem empfohlen.
 
 ---
 
@@ -230,7 +264,13 @@ Jede Etappe endet mit `npm test` und `npm run build` ohne Fehler. Das gilt als T
 | Dichte | 7 + 1,5 × Stufe; Start-Spawns 5 |
 | Aggro | Jäger 600 · Ebenbürtig 320 oder nach Treffer · Titan 450 · Spur verloren > 1100 · Beute flieht ab 260 |
 | Jäger-Ausfall | unter 170 px: 0,4 s ausholen, 0,35 s Sprung mit 2,6-fachem Tempo, 3 s Abkühlung |
-| Spieler | Schaden +5 % je Klasse; Rückstoß bei Kontakttreffer 140; Kamerawackeln 80 ms |
+| Spieler | Rückstoß bei Kontakttreffer 140; Kamerawackeln 80 ms |
+| Wachstum je Größenpunkt (GP) | Schaden × (1 + 0,015 × GP); LP +12 je GP (wie bisher); Tempo × (1 + min(0,15; 0,006 × GP)) |
+| Erbgut-Effizienz | q = (DNA Wachstum + 50) / (DNA Wachstum + DNA andere + 150); Faktor = 0,5 + 1,5 × q, gedeckelt 0,5–1,25 (ohne Ausgaben genau 1,0); Gesamtfaktor mit Zeitfaktor 0,4–1,4 |
+| Kollision | Masse = Radius²; Überlappung wird im Verhältnis der Massen aufgeteilt; Boss gilt als unbeweglich gegenüber Nicht-Bossen; Spieler wird nur von Gegnern mit mehr als doppelter Masse des Kopfglieds verschoben |
+| Streifen | Tempo 40 %, Kurswechsel bis ±1 rad/s, Nahrung ansteuern bis 200 px |
+| Jagd unter Gegnern | Ziel ≤ 60 % des eigenen Budgets, bis 300 px, Tempo 85 %, Ziel neu wählen alle 0,5 s; Fressen: +30 % LP, Budget +10 % (höchstens +50 %), Opfer lässt 50 % Fleisch fallen |
+| Fliehen | Beute vor Spieler ab 260 px, vor größeren Gegnern ab 200 px; Gegner unter 60 % der Spielergröße fliehen vor dem Spieler |
 | Stachelkugel | ab Stufe 1, 8 % der Spawns, treibt langsam, jagt nie, Kontakt wie Jäger, LP wie Ebenbürtig |
 | Virenschwarm | ab Stufe 3, 10 %, 6 Einheiten, je LP wie halbe Beute, Tempo 170, Kontakt wie Beute × 1,5 |
 | Elektroqualle | ab Stufe 4 (Tiefsee ab 2), 8 %, langsam, alle 3 s Ring (0,8 s Vorwarnung) Radius 110, Schaden wie Schuss × 1,5 |

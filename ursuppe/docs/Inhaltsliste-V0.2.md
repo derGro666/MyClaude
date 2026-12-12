@@ -208,3 +208,14 @@ Fernkampf zielt automatisch rundum, neu **mit Vorhalt** (trifft bewegte Ziele) u
 | Gabelungen (2 von 4 zur Wahl) | Ruhiger Strom, Raubzone | **Algenblüte** (viel mehr Pflanzennahrung) · **Jagdrevier** (mehr Jäger, Fleisch wertvoller) |
 | Genom | Respawn, Startvorrat, Zähe Zellen, Fressdrang | **Körperplan** (höhere KP-Grenze) · **Mutagen** (seltene und epische Angebote häufiger) |
 | Gegnerarten | Beute, Ebenbürtig, Jäger, Titan (+ Elite, 2 Bosse) | **Stachelkugel** (treibt, Hindernis, ab Stufe 1) · **Virenschwarm** (viele winzige, schnelle, ab Stufe 3) · **Elektroqualle** (Entladung mit Vorwarnring, ab Stufe 4) · **Panzerwurm** (vorn gepanzert, rammt, ab Stufe 5) · **Kolonie** (stationär, spuckt Räuber aus, ab Stufe 5) |
+
+---
+
+## 5 Neue Grundregeln
+
+| Regel | Beschreibung |
+|---|---|
+| Lebende Welt | Gegner streifen umher, fressen Algen und Fleisch, jagen kleinere Gegner und fliehen vor größeren. Was ein Gegner erlegt, macht ihn etwas größer und lässt Fleisch zurück, das du dir schnappen kannst. |
+| Kein Stapeln | Alle Kreaturen schieben sich gegenseitig weg, schwere weniger als leichte. Gegner können nicht mehr übereinander oder in deinem Körper stehen. |
+| Wachsen macht stark | Jeder Größenpunkt gibt mehr Schaden, mehr Leben und etwas mehr Tempo. |
+| Erbgut-Effizienz | Der Run merkt sich, wie viel DNA in Wachstum und wie viel in andere Upgrades geflossen ist. Wer viel aufrüstet, ohne zu wachsen, bekommt am Ende weniger Erbgut. Der Editor zeigt die Effizienz jederzeit an. |
