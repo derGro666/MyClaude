@@ -41,7 +41,7 @@ export const STATMUTS: StatMut[] = [
 ];
 export const ZONES = [
   { name: 'Flachwasser', r: 1100, bg: 0x0b3a52, f: 1 },
-  { name: 'Algenwald', r: 2000, bg: 0x0a3a2c, f: 1.3 },
-  { name: 'Tiefsee', r: 99999, bg: 0x070b24, f: 1.7 },
+  { name: 'Algenwald', r: 2000, bg: 0x0a3a2c, f: 1.25 },
+  { name: 'Tiefsee', r: 99999, bg: 0x070b24, f: 1.55 },
 ];
 export const WORLD_R = 2900;

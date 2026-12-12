@@ -7,4 +7,21 @@ describe('logic', () => {
   it('Wachsen', () => { expect(L.growCost('glied',0)).toBe(8); expect(L.growCost('org',4)).toBe(50); });
   it('Erbgut > 0 und Zeitfaktor gedeckelt', () => { expect(L.erbgut(3,1,1,500,5)).toBeGreaterThan(0); expect(L.capMult(9)).toBe(2.5); });
   it('Verlängern wird mit jedem Schritt teurer', () => { expect(L.stepPrice(14, 4, 0, 2)).toBeGreaterThan(L.stepPrice(14, 4, 0, 0)); });
+  it('Elite hat 1,6-fache LP, Ebenbürtig Stufe 1 hat 108 LP', () => {
+    const n = L.enemyHp(L.enemyBudget(0, 1, 1)); const e = L.enemyHp(L.enemyBudget(0, 1, 1, 1, 1, true));
+    expect(Math.round(n)).toBe(108); expect(e / n).toBeCloseTo(1.6, 5);
+  });
+  it('Gegnerdichte', () => { expect(L.enemyWant(1)).toBe(9); expect(L.enemyWant(6)).toBe(16); });
+  it('Wachstum', () => { expect(L.growDmg(10)).toBeCloseTo(1.15, 5); expect(L.growSpeed(40)).toBeCloseTo(1.15, 5); expect(L.growHp(3)).toBe(36); });
+  it('canHunt', () => { expect(L.canHunt(10, 6)).toBe(true); expect(L.canHunt(10, 7)).toBe(false); });
+  it('Zielvorhalt: stehendes Ziel direkt, bewegtes mit Vorhalt', () => {
+    expect(L.leadAngle(0, 0, 100, 0, 0, 0, 400)).toBeCloseTo(0, 5);
+    expect(L.leadAngle(0, 0, 100, 0, 0, 100, 400)).toBeGreaterThan(0.05);
+  });
+  it('Kegel', () => { expect(L.inCone(0, 0.5, 1.22)).toBe(true); expect(L.inCone(0, 2.5, 1.22)).toBe(false); expect(L.inCone(3.0, -3.0, 1.22)).toBe(true); });
+  it('Erbgut-Effizienz', () => {
+    expect(L.erbgutEff(0, 0)).toBeCloseTo(1, 5); expect(L.erbgutEff(500, 0)).toBeCloseTo(1.25, 5);
+    expect(L.erbgutEff(0, 2000)).toBeCloseTo(0.535, 2); expect(L.erbgutEff(300, 700)).toBeCloseTo(0.957, 2);
+  });
+  it('Gesamtfaktor Erbgut gedeckelt', () => { const p = L.erbgutParts(5, 1, 3, 800, 1, 1, 1.25); expect(p.f).toBeLessThanOrEqual(1.4); expect(p.total).toBeGreaterThan(0); });
 });

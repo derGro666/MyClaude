@@ -14,11 +14,44 @@ export const buildPrice = (base: number, kp: number, kl: number) =>
   Math.round(base * Math.pow(1.15, kp) * Math.pow(0.8, kl));
 export const upgradePrice = (buy: number, tier: 2 | 3) => Math.round(buy * (tier === 2 ? 0.6 : 1));
 export const copyPrice = (n: number) => 60 * Math.pow(2, n);
-export const enemyBudget = (kl: number, stufe: number, role: number, zone = 1) =>
-  (6 + 4 * kl + 0.5 * stufe) * role * zone;
-export const enemyHp = (kp: number) => 20 * kp;
-export const erbgut = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1) => {
-  const zf = Math.min(1.25, Math.max(0.5, (kl + 1) / (1 + minuten / 4)));
-  return Math.round((5 * stufen + 20 * bosse + 10 * kl + dna / 50) * zf * (1 + 0.2 * (gefahr - 1)));
+export const ROLE_FACTOR = [0.4, 1, 1.5, 2.5];
+// Gegnerbudget: (6 + 2,5 × Klasse + 0,6 × (Stufe − 1)) × Rolle × Zone × Gefahr, Elite × 1,6 (nur hier)
+export const enemyBudget = (kl: number, stufe: number, role: number, zone = 1, gefahr = 1, elite = false) =>
+  (6 + 2.5 * kl + 0.6 * (stufe - 1)) * role * zone * gefahr * (elite ? 1.6 : 1);
+export const enemyHp = (budget: number) => 18 * budget;
+export const enemyContact = (role: number, kl: number, stufe: number, zone = 1, gefahr = 1) =>
+  [3, 8, 11, 16][role] * (1 + 0.1 * kl) * (1 + 0.08 * (stufe - 1)) * Math.sqrt(zone) * gefahr;
+export const enemyShotDmg = (kl: number, stufe: number, gefahr = 1) => 7 * (1 + 0.1 * kl) * (1 + 0.06 * (stufe - 1)) * gefahr;
+export const enemyWant = (stufe: number) => Math.round(7 + 1.5 * stufe);
+// Wachstum je Größenpunkt
+export const growDmg = (gp: number) => 1 + 0.015 * gp;
+export const growHp = (gp: number) => 12 * gp;
+export const growSpeed = (gp: number) => 1 + Math.min(0.15, 0.006 * gp);
+// Jagd unter Gegnern: Ziel höchstens 60 % des eigenen Budgets
+export const canHunt = (hunterBudget: number, preyBudget: number) => preyBudget <= 0.6 * hunterBudget;
+// Zielvorhalt: Winkel, unter dem ein Geschoss mit Tempo `speed` ein bewegtes Ziel trifft
+export const leadAngle = (sx: number, sy: number, tx: number, ty: number, tvx: number, tvy: number, speed: number) => {
+  const dx = tx - sx, dy = ty - sy;
+  const a = tvx * tvx + tvy * tvy - speed * speed, b = 2 * (dx * tvx + dy * tvy), c = dx * dx + dy * dy;
+  let t = 0;
+  if (Math.abs(a) < 1e-6) { if (Math.abs(b) > 1e-6) t = -c / b; }
+  else { const d = b * b - 4 * a * c; if (d >= 0) { const r = Math.sqrt(d); const t1 = (-b - r) / (2 * a), t2 = (-b + r) / (2 * a); t = Math.min(...[t1, t2].filter(v => v > 0).concat([Infinity])); if (!isFinite(t)) t = 0; } }
+  if (t < 0) t = 0; t = Math.min(t, 1.5);
+  return Math.atan2(dy + tvy * t, dx + tvx * t);
 };
+export const inCone = (facing: number, toTarget: number, half: number) => {
+  let d = toTarget - facing; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return Math.abs(d) <= half;
+};
+// Erbgut-Effizienz: Wachstum gegenüber anderen Upgrades
+export const erbgutEff = (dnaGrow: number, dnaOther: number) => {
+  const q = (dnaGrow + 50) / (dnaGrow + dnaOther + 150); return Math.min(1.25, Math.max(0.5, 0.5 + 1.5 * q));
+};
+export const erbgutParts = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1, eff = 1) => {
+  const base = 5 * stufen + 20 * bosse + 10 * kl + dna / 50;
+  const zf = Math.min(1.25, Math.max(0.5, (kl + 1) / (1 + minuten / 4)));
+  const f = Math.min(1.4, Math.max(0.4, zf * eff)); const g = 1 + 0.2 * (gefahr - 1);
+  return { base, zf, eff, f, g, total: Math.round(base * f * g) };
+};
+export const erbgut = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1, eff = 1) =>
+  erbgutParts(stufen, bosse, kl, dna, minuten, gefahr, eff).total;
 export const capMult = (m: number) => Math.min(2.5, m);
