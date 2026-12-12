@@ -271,6 +271,7 @@ function gabelMenu() {
 
 // ---------- Editor ----------
 function openEditor(st: Station) {
+  hist = [];
   S.state = 'editor'; S.sel = S.body[1]?.id ?? S.body[0].id; if (!st.used) { st.used = true; S.hp += (maxHp() - S.hp) * 0.6; S.hp = Math.min(S.hp, maxHp()); }
   S.vx = S.vy = 0; S.ang = 0; layout(0, true); hideCard(); $('msg').textContent = ''; $('panel').style.display = 'block'; renderEditor();
 }
@@ -320,11 +321,24 @@ function renderEditor() {
     </div><p><small>Alle 5 Größenpunkte steigt die Klasse: Umbau wird 20 % billiger, die KP-Grenze wächst, Gegner werden komplexer.</small></p>`;
   }
   $('panel').innerHTML = `<div class="es"><span>Tempo <b>${spPct} %</b></span><span>Leben <b>${Math.round(maxHp())}</b></span><span>Sockel <b>${used}/${sockets}</b></span><span>KP <b>${kp}/${max}</b></span><span>Größe <b>${totalGP()}</b> (Kl. ${klasse()})</span><span>DNA <b>${Math.round(S.dna)}</b></span>${S.held ? '<span style="color:#fd4">Hand: ' + ORG[S.held.key].name + '</span>' : ''}</div>
-  <div class="et"><div class="tabs">${tabs}</div><small>Glied ${idx + 1}${g.parent < 0 ? ' (Kopf)' : g.bud ? ' (Knospe)' : ''} · ${formN[g.form]} · ${typN[g.typ]} · ${od ? od.name + ' St.' + g.tier : 'Sockel frei'} <i style="opacity:.7">– Glied im Bild antippen</i></small></div>
+  <div class="et"><div class="tabs">${tabs}<button data-act="undo" ${hist.length ? '' : 'disabled'} title="Letzten Schritt zurück, volle Erstattung">↶ Zurück${hist.length ? ' (' + hist.length + ')' : ''}</button><button data-act="undoall" ${hist.length ? '' : 'disabled'} title="Alles seit dem Öffnen zurück, volle Erstattung">⟲ Alles zurücksetzen</button></div><small>Glied ${idx + 1}${g.parent < 0 ? ' (Kopf)' : g.bud ? ' (Knospe)' : ''} · ${formN[g.form]} · ${typN[g.typ]} · ${od ? od.name + ' St.' + g.tier : 'Sockel frei'} <i style="opacity:.7">– Glied im Bild antippen</i></small></div>
   ${content}
   <div class="row"><button data-act="done" ${S.held ? 'disabled' : ''} style="background:#2a7a5a">Werkstatt verlassen</button></div>`;
 }
+interface Snap { body: Glied[]; dna: number; orgBuys: number; copies: number; held: { key: string; tier: number } | null; hp: number; nextId: number; sel: number }
+let hist: Snap[] = [];
+const snap = (): Snap => ({ body: JSON.parse(JSON.stringify(S.body)), dna: S.dna, orgBuys: S.orgBuys, copies: S.copies, held: S.held ? { ...S.held } : null, hp: S.hp, nextId: S.nextId, sel: S.sel });
+function restore(sn: Snap) { S.body = JSON.parse(JSON.stringify(sn.body)); S.dna = sn.dna; S.orgBuys = sn.orgBuys; S.copies = sn.copies; S.held = sn.held ? { ...sn.held } : null; S.hp = sn.hp; S.nextId = sn.nextId; S.sel = sn.sel; copyPos = []; layout(0, true); }
 function editorAct(act: string, v?: string) {
+  if (act === 'undo') { const sn = hist.pop(); if (sn) restore(sn); renderEditor(); return; }
+  if (act === 'undoall') { if (hist.length) { restore(hist[0]); hist = []; } renderEditor(); return; }
+  if (act === 'tab' || act === 'done') { editorActInner(act, v); return; }
+  const before = snap(), key = JSON.stringify(before);
+  editorActInner(act, v);
+  if (S.state === 'editor' && JSON.stringify(snap()) !== key) hist.push(before);
+  renderEditor();
+}
+function editorActInner(act: string, v?: string) {
   const g = gById(S.sel); const kp = kpNow();
   const spend = (c: number) => { S.dna -= c; };
   if (act === 'tab') { etab = v || etab; renderEditor(); return; }
