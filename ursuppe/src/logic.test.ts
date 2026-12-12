@@ -6,4 +6,5 @@ describe('logic', () => {
   it('Umbau wird mit Klasse billiger', () => { expect(L.buildPrice(20,4,1)).toBeLessThan(L.buildPrice(20,4,0)); });
   it('Wachsen', () => { expect(L.growCost('glied',0)).toBe(8); expect(L.growCost('org',4)).toBe(50); });
   it('Erbgut > 0 und Zeitfaktor gedeckelt', () => { expect(L.erbgut(3,1,1,500,5)).toBeGreaterThan(0); expect(L.capMult(9)).toBe(2.5); });
+  it('Verlängern wird mit jedem Schritt teurer', () => { expect(L.stepPrice(14, 4, 0, 2)).toBeGreaterThan(L.stepPrice(14, 4, 0, 0)); });
 });
