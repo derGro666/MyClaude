@@ -17,7 +17,7 @@ try { meta = { ...defMeta(), ...JSON.parse(localStorage.getItem(META_KEY) || '{}
 const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* ignorieren */ } };
 
 // ---------- Typen ----------
-interface Glied { id: number; parent: number; off: number; dist: number; baseR: number; form: number; typ: number; organ: string | null; tier: number; gp: number; x: number; y: number; ang: number; cd: number }
+interface Glied { len: number; thick: number; bud: boolean; id: number; parent: number; off: number; dist: number; baseR: number; form: number; typ: number; organ: string | null; tier: number; gp: number; x: number; y: number; ang: number; cd: number }
 interface Circ { x: number; y: number; r: number }
 interface Enemy { id: number; role: number; elite: boolean; boss: number; x: number; y: number; vx: number; vy: number; ang: number; segs: Circ[]; r: number; kp: number; hp: number; maxhp: number; speed: number; contact: number; shoots: boolean; cdShot: number; cdSpecial: number; cdHit: number; mcd: Record<number, number>; gift: number; giftDps: number; blut: number; blutDps: number; stun: number; flash: number; wander: number; color: number; alert: boolean; dash: number; dashAng: number; bv: boolean }
 interface Proj { x: number; y: number; vx: number; vy: number; life: number; dmg: number; mine: boolean; gift: number; blut: number; r: number; color: number }
@@ -56,14 +56,14 @@ const gById = (id: number) => S.body.find(g => g.id === id)!;
 const totalGP = () => S.body.reduce((s, g) => s + g.gp, 0) + 3 * S.orgBuys;
 const klasse = () => L.klasse(totalGP());
 const orgScale = () => 1 + 0.05 * 3 * S.orgBuys / 3;
-const gR = (g: Glied) => (g.baseR + g.gp * 1.2) * orgScale();
+const gR = (g: Glied) => (g.baseR + g.gp * 1.2) * orgScale() * g.thick;
 const kids = (id: number) => S.body.filter(g => g.parent === id);
-function kpNow() { let kp = 0; for (const g of S.body) { kp += 1; if (g.form) kp++; if (g.typ) kp++; if (g.parent >= 0) { const sib = kids(g.parent); if (sib[0] !== g) kp += 2; } } return kp; }
+function kpNow() { let kp = 0; for (const g of S.body) { kp += 1; if (g.form) kp++; if (g.typ) kp++; if (g.parent >= 0 && !g.bud) { const sib = kids(g.parent).filter(k => !k.bud); if (sib[0] !== g) kp += 2; } } return kp; }
 const kpMax = () => L.kpLimit(klasse());
-function mkGlied(parent: number, off: number): Glied { const p = S.body.find(g => g.id === parent); const baseR = 9; const g: Glied = { id: S.nextId++, parent, off, dist: 0, baseR, form: 0, typ: 0, organ: null, tier: 1, gp: 0, x: S.x, y: S.y, ang: Math.PI, cd: 0 }; g.dist = ((p ? gR(p) : 12) + gR(g)) * 0.85; if (p) { g.x = p.x; g.y = p.y; } return g; }
+function mkGlied(parent: number, off: number): Glied { const p = S.body.find(g => g.id === parent); const baseR = 9; const g: Glied = { len: 1, thick: 1, bud: false, id: S.nextId++, parent, off, dist: 0, baseR, form: 0, typ: 0, organ: null, tier: 1, gp: 0, x: S.x, y: S.y, ang: Math.PI, cd: 0 }; g.dist = ((p ? gR(p) : 12) + gR(g)) * 0.85; if (p) { g.x = p.x; g.y = p.y; } return g; }
 function resetBody(align: Align) {
   S.body = []; S.nextId = 1;
-  const head: Glied = { id: S.nextId++, parent: -1, off: 0, dist: 0, baseR: 12, form: 0, typ: 0, organ: ALIGNS.find(a => a.key === align)!.start, tier: 1, gp: 0, x: 0, y: 0, ang: 0, cd: 0 };
+  const head: Glied = { len: 1, thick: 1, bud: false, id: S.nextId++, parent: -1, off: 0, dist: 0, baseR: 12, form: 0, typ: 0, organ: ALIGNS.find(a => a.key === align)!.start, tier: 1, gp: 0, x: 0, y: 0, ang: 0, cd: 0 };
   S.body.push(head); S.body.push(mkGlied(head.id, 0));
 }
 const dirAng = (p: Glied) => p.parent < 0 ? p.ang + Math.PI : p.ang;
@@ -71,7 +71,7 @@ function layout(dt: number, snap: boolean) {
   const h = S.body[0]; h.x = S.x; h.y = S.y; h.ang = S.ang;
   for (let i = 1; i < S.body.length; i++) {
     const g = S.body[i], p = gById(g.parent); const target = dirAng(p) + g.off;
-    g.dist = (gR(p) + gR(g)) * 0.85;
+    g.dist = (gR(p) + gR(g)) * (g.bud ? 0.8 : 0.85 * g.len);
     if (snap) g.ang = target; else g.ang += wrap(target - g.ang) * Math.min(1, dt * 7);
     g.x = p.x + Math.cos(g.ang) * g.dist; g.y = p.y + Math.sin(g.ang) * g.dist;
   }
@@ -83,11 +83,11 @@ const dmgMul = () => S.mods.dmg * (S.tap ? 1.2 : 1);
 const REACH: Record<string, number> = { stachel: 24, haken: 20, sichel: 30, dorn: 8 };
 const reachOf = (g: Glied) => (REACH[g.organ!] ?? 0) + (g.tier - 1) * 5 + (g.form === 2 ? 6 : 0);
 const organs = (key: string) => S.body.filter(g => g.organ === key);
-function maxHp() { return (100 + 12 * totalGP()) * S.mods.hp * (1 + 0.1 * meta.hpLvl); }
+function maxHp() { return (100 + 12 * totalGP() + S.body.reduce((a, g) => a + (g.thick - 1) * 4 * L.HP_PER_THICK_STEP, 0)) * S.mods.hp * (1 + 0.1 * meta.hpLvl); }
 function armor() { let a = 0; for (const g of S.body) { if (g.organ === 'panzer') a += 2 * pw(g); if (g.organ === 'dorn') a += 1.5 * pw(g); if (g.typ === 1) a += 1.5; } return a; }
 function speedMul() {
   let m = S.mods.speed; for (const g of organs('geissel')) m += 0.12 * pw(g);
-  for (const g of S.body) { if (g.typ === 2) m += 0.08; if (g.typ === 1) m -= 0.03; if (g.form === 1) m += 0.04; }
+  for (const g of S.body) { if (!g.bud) m += (g.len - 1) * 4 * L.SPEED_PER_LEN_STEP; m -= (g.thick - 1) * 0.16; if (g.typ === 2) m += 0.08; if (g.typ === 1) m -= 0.03; if (g.form === 1) m += 0.04; }
   return clamp(m, 0.6, 1.8);
 }
 function boostCost() { let c = 25; for (const g of organs('jet')) c -= 4 * pw(g); return Math.max(10, c); }
@@ -275,35 +275,65 @@ function openEditor(st: Station) {
   S.vx = S.vy = 0; S.ang = 0; layout(0, true); hideCard(); $('msg').textContent = ''; $('panel').style.display = 'block'; renderEditor();
 }
 const price = (base: number) => L.buildPrice(base, kpNow(), klasse());
+let etab = 'form';
+function preview(g: Glied, k: 'len' | 'thick', v: number) { const o = g[k]; const sp0 = speedMul(), hp0 = maxHp(); g[k] = v; const sp1 = speedMul(), hp1 = maxHp(); g[k] = o; return { sp: Math.round((sp1 - sp0) * 100), hp: Math.round(hp1 - hp0) }; }
 function renderEditor() {
   const g = gById(S.sel); const kp = kpNow(), max = kpMax(); const idx = S.body.indexOf(g);
-  const b = (act: string, label: string, cost: number, ok = true) => `<button data-act="${act}" ${(!ok || S.dna < cost) ? 'disabled' : ''}>${label}${cost ? ' · ' + cost : ''}</button>`;
-  const siblings = kids(g.id).length; const baseNew = siblings === 0 ? L.BASE.anhaengen : L.BASE.verzweigen; const kpAdd = siblings === 0 ? 1 : 3;
+  const b = (act: string, icon: string, label: string, eff: string, cost: number, ok = true, extra = '') => `<button class="eb ${extra}" data-act="${act}" ${(!ok || S.dna < cost) ? 'disabled' : ''}><span class="ei">${icon}</span><b>${label}</b><small>${eff}</small>${cost ? '<i>' + cost + ' DNA</i>' : ''}</button>`;
   const formN = ['rund', 'oval', 'spitz'], typN = ['Zelle', 'Panzer', 'Muskel'];
   const hasOrgInSub = (id: number): boolean => { const x = gById(id); return !!x.organ || kids(id).some(k => hasOrgInSub(k.id)); };
   const od = g.organ ? ORG[g.organ] : null;
   const upCost = od && g.tier < 3 ? L.upgradePrice(od.price, (g.tier + 1) as 2 | 3) : 0;
-  const gl = L.growCost('glied', totalGP()), go = L.growCost('org', totalGP());
+  const siblings = kids(g.id).filter(k => !k.bud).length; const budCount = kids(g.id).filter(k => k.bud).length;
+  const baseNew = siblings === 0 ? L.BASE.anhaengen : L.BASE.verzweigen; const kpAdd = siblings === 0 ? 1 : 3;
+  const lenStep = Math.round((g.len - 1) / 0.25), thStep = Math.round((g.thick - 1) / 0.25);
+  const cL = L.stepPrice(L.BASE.laenge, kp, klasse(), lenStep), cT = L.stepPrice(L.BASE.dicke, kp, klasse(), thStep);
+  const pl = preview(g, 'len', g.len + 0.25), pt = preview(g, 'thick', g.thick + 0.25);
   const refund = Math.round(0.5 * L.buildPrice(L.BASE.anhaengen, Math.max(0, kp - 1), klasse()));
-  $('panel').innerHTML = `<div><b>Werkstatt</b> · DNA <b>${Math.round(S.dna)}</b> · KP ${kp}/${max} · Größe ${totalGP()} (Klasse ${klasse()}) · LP ${Math.round(S.hp)}/${Math.round(maxHp())} · Kopien ${S.copies}/3
-  ${S.held ? ' · <span style="color:#fd4">In der Hand: ' + ORG[S.held.key].name + '</span>' : ''}</div>
-  <div style="margin:4px 0">Gewählt: Glied ${idx + 1}${g.parent < 0 ? ' (Kopf)' : ''} · Form ${formN[g.form]} · Typ ${typN[g.typ]} · Organ: ${od ? od.name + ' St.' + g.tier : '–'} <small>(Tippe ein Glied im Bild an)</small></div>
-  <div class="row">
-  ${b('add', siblings ? 'Verzweigen' : 'Glied anhängen', price(baseNew), kp + kpAdd <= max && S.body.length < 24)}
-  ${b('form', 'Form: ' + formN[(g.form + 1) % 3], price(L.BASE.form), kp + (((g.form + 1) % 3 ? 1 : 0) - (g.form ? 1 : 0)) <= max && g.parent >= 0)}
-  ${b('typ', 'Typ: ' + typN[(g.typ + 1) % 3], price(L.BASE.typ), kp + (((g.typ + 1) % 3 ? 1 : 0) - (g.typ ? 1 : 0)) <= max && g.parent >= 0)}
-  ${b('growg', 'Glied wachsen', gl)} ${b('growo', 'Organismus wachsen', go)}
-  ${b('del', 'Glied entfernen (+' + refund + ')', 0, g.parent >= 0 && !hasOrgInSub(g.id))}
-  ${S.held ? b('put', 'Organ ablegen', 0) : b('take', 'Organ aufnehmen', 0, !!g.organ)}
-  ${b('up', 'Organ aufwerten', upCost, !!od && g.tier < 3)}
-  ${b('copy', 'Kopie kaufen', L.copyPrice(S.copies), S.copies < 3)}
-  <button data-act="done" ${S.held ? 'disabled' : ''} style="background:#2a7a5a">Werkstatt verlassen</button></div>
-  <small>Preise steigen mit der Komplexität (1,15^KP) und sinken mit jeder Größenklasse (×0,8). Nachbarorgane geben Resonanz (+25 % je Nachbar).</small>`;
+  const sockets = S.body.length, used = S.body.filter(x => x.organ).length;
+  const spPct = Math.round(speedMul() * 100);
+  const tabs = [['form', 'Form'], ['organ', 'Organe'], ['groesse', 'Größe']].map(t => `<button class="tab ${etab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${t[1]}</button>`).join('');
+  let content = '';
+  if (etab === 'form') {
+    content = `<div class="eg">
+    ${b('lenp', '↔', 'Verlängern', `Tempo ${pl.sp >= 0 ? '+' : ''}${pl.sp} % · Länge ${g.len.toFixed(2)}×`, cL, g.parent >= 0 && !g.bud && lenStep < L.STEPS)}
+    ${b('thickp', '⬤', 'Verdicken', `Leben +${pt.hp} · Tempo ${pt.sp} % · Dicke ${g.thick.toFixed(2)}×`, cT, thStep < L.STEPS)}
+    ${b('split', '⑂', 'Splitten', `+1 Sockel (Knospe) · hier ${budCount}/2`, price(L.BASE.split), budCount < 2 && !g.bud && kp + 1 <= max && S.body.length < 26)}
+    ${b('add', '＋', siblings ? 'Verzweigen' : 'Glied anhängen', siblings ? 'Neuer Ast, +1 Sockel, +3 KP' : 'Kette verlängern, +1 Sockel, +1 KP', price(baseNew), !g.bud && kp + kpAdd <= max && S.body.length < 26)}
+    </div><div class="eg">
+    ${b('lenm', '⇥', 'Kürzen', 'Schritt zurück, halbe Rückzahlung', 0, g.parent >= 0 && !g.bud && lenStep > 0)}
+    ${b('thickm', '○', 'Verdünnen', 'Schritt zurück, halbe Rückzahlung', 0, thStep > 0)}
+    ${b('form', '◇', 'Form: ' + formN[(g.form + 1) % 3], g.form === 1 ? 'oval: etwas mehr Tempo' : 'spitz: +25 % Nahkampf', price(L.BASE.form), kp + (((g.form + 1) % 3 ? 1 : 0) - (g.form ? 1 : 0)) <= max && g.parent >= 0 && !g.bud)}
+    ${b('typ', '▣', 'Typ: ' + typN[(g.typ + 1) % 3], g.typ === 0 ? 'Panzer: Rüstung, langsamer' : g.typ === 1 ? 'Muskel: mehr Tempo' : 'zurück zur Zelle', price(L.BASE.typ), kp + (((g.typ + 1) % 3 ? 1 : 0) - (g.typ ? 1 : 0)) <= max && g.parent >= 0 && !g.bud)}
+    ${b('del', '✕', 'Entfernen', 'inkl. Knospen, +' + refund + ' DNA zurück', 0, g.parent >= 0 && !hasOrgInSub(g.id))}
+    </div>`;
+  } else if (etab === 'organ') {
+    content = `<div class="eg">
+    ${S.held ? b('put', '⤓', 'Organ ablegen', 'In der Hand: ' + ORG[S.held.key].name, 0) : b('take', '⤒', 'Organ aufnehmen', od ? od.name + ' St.' + g.tier + ' verschieben' : 'Dieses Glied hat kein Organ', 0, !!g.organ)}
+    ${b('up', '★', 'Organ aufwerten', od ? (g.tier < 3 ? 'Stufe ' + (g.tier + 1) + ': stärker' : 'Maximal') : 'kein Organ', upCost, !!od && g.tier < 3)}
+    </div><p><small>Nachbarorgane geben Resonanz (+25 % je Nachbar, max 2). Gleichartige Organe ab 2 und 4 geben Gruppenbonus. Freie Sockel bekommst du durch Splitten und Anhängen.</small></p>`;
+  } else {
+    content = `<div class="eg">
+    ${b('growg', '⤢', 'Glied wachsen', '+1 Größenpunkt, nur dieses Glied', L.growCost('glied', totalGP()))}
+    ${b('growo', '⛶', 'Organismus wachsen', '+3 Größenpunkte, alles größer', L.growCost('org', totalGP()))}
+    ${b('copy', '❖', 'Kopie kaufen', S.copies + '/3, kopiert Angriffe zu 50 %', L.copyPrice(S.copies), S.copies < 3)}
+    </div><p><small>Alle 5 Größenpunkte steigt die Klasse: Umbau wird 20 % billiger, die KP-Grenze wächst, Gegner werden komplexer.</small></p>`;
+  }
+  $('panel').innerHTML = `<div class="es"><span>Tempo <b>${spPct} %</b></span><span>Leben <b>${Math.round(maxHp())}</b></span><span>Sockel <b>${used}/${sockets}</b></span><span>KP <b>${kp}/${max}</b></span><span>Größe <b>${totalGP()}</b> (Kl. ${klasse()})</span><span>DNA <b>${Math.round(S.dna)}</b></span>${S.held ? '<span style="color:#fd4">Hand: ' + ORG[S.held.key].name + '</span>' : ''}</div>
+  <div class="et"><div class="tabs">${tabs}</div><small>Glied ${idx + 1}${g.parent < 0 ? ' (Kopf)' : g.bud ? ' (Knospe)' : ''} · ${formN[g.form]} · ${typN[g.typ]} · ${od ? od.name + ' St.' + g.tier : 'Sockel frei'} <i style="opacity:.7">– Glied im Bild antippen</i></small></div>
+  ${content}
+  <div class="row"><button data-act="done" ${S.held ? 'disabled' : ''} style="background:#2a7a5a">Werkstatt verlassen</button></div>`;
 }
-function editorAct(act: string) {
+function editorAct(act: string, v?: string) {
   const g = gById(S.sel); const kp = kpNow();
   const spend = (c: number) => { S.dna -= c; };
-  if (act === 'add') { const sib = kids(g.id).length; const c = price(sib ? L.BASE.verzweigen : L.BASE.anhaengen); const off = sib === 0 ? 0 : (sib % 2 ? 0.9 : -0.9); if (S.dna < c) return; spend(c); const n = mkGlied(g.id, off); S.body.push(n); S.sel = n.id; layout(0, true); }
+  if (act === 'tab') { etab = v || etab; renderEditor(); return; }
+  if (act === 'lenp') { const st = Math.round((g.len - 1) / 0.25); const c = L.stepPrice(L.BASE.laenge, kp, klasse(), st); if (S.dna < c || st >= L.STEPS) return; spend(c); g.len += 0.25; }
+  else if (act === 'lenm') { const st = Math.round((g.len - 1) / 0.25); if (st <= 0) return; S.dna += Math.round(0.5 * L.stepPrice(L.BASE.laenge, kp, klasse(), st - 1)); g.len -= 0.25; }
+  else if (act === 'thickp') { const st = Math.round((g.thick - 1) / 0.25); const c = L.stepPrice(L.BASE.dicke, kp, klasse(), st); if (S.dna < c || st >= L.STEPS) return; spend(c); g.thick += 0.25; const hp0 = maxHp(); S.hp = Math.min(hp0, S.hp + L.HP_PER_THICK_STEP); }
+  else if (act === 'thickm') { const st = Math.round((g.thick - 1) / 0.25); if (st <= 0) return; S.dna += Math.round(0.5 * L.stepPrice(L.BASE.dicke, kp, klasse(), st - 1)); g.thick -= 0.25; S.hp = Math.min(S.hp, maxHp()); }
+  else if (act === 'split') { const c = price(L.BASE.split); if (S.dna < c || kids(g.id).filter(k => k.bud).length >= 2 || g.bud) return; spend(c); const n = mkGlied(g.id, kids(g.id).filter(k => k.bud).length === 0 ? 1.2 : -1.2); n.bud = true; n.baseR = 6; S.body.push(n); layout(0, true); }
+  else if (act === 'add') { const sib = kids(g.id).length; const c = price(sib ? L.BASE.verzweigen : L.BASE.anhaengen); const off = sib === 0 ? 0 : (sib % 2 ? 0.9 : -0.9); if (S.dna < c) return; spend(c); const n = mkGlied(g.id, off); S.body.push(n); S.sel = n.id; layout(0, true); }
   else if (act === 'form') { const c = price(L.BASE.form); if (S.dna < c) return; spend(c); g.form = (g.form + 1) % 3; }
   else if (act === 'typ') { const c = price(L.BASE.typ); if (S.dna < c) return; spend(c); g.typ = (g.typ + 1) % 3; }
   else if (act === 'growg') { const c = L.growCost('glied', totalGP()); if (S.dna < c) return; spend(c); g.gp++; }
@@ -502,7 +532,7 @@ class Main extends Phaser.Scene {
   down(p: Phaser.Input.Pointer) {
     if (S.state === 'editor') {
       const w = this.cameras.main.getWorldPoint(p.x, p.y); let best = -1, bd = 1e9; for (const g of S.body) { const d = Math.hypot(g.x - w.x, g.y - w.y) - gR(g); if (d < bd) { bd = d; best = g.id; } }
-      if (best >= 0 && bd < 40) { S.sel = best; renderEditor(); } return;
+      if (best >= 0 && bd * this.cameras.main.zoom < 36) { S.sel = best; renderEditor(); } return;
     }
     if (S.state !== 'play') return;
     const w = this.cameras.main.getWorldPoint(p.x, p.y);
@@ -524,8 +554,12 @@ class Main extends Phaser.Scene {
     if (S.state === 'play') { const was = S.state; sim(dt, this); void was; }
     else if (S.state === 'editor') { /* eingefroren */ }
     for (const t of texts) t.t -= dt; texts = texts.filter(t => t.t > 0);
-    this.cameras.main.setZoom(Math.min(this.scale.width, this.scale.height) / 560 * (S.state === 'editor' ? 1.7 : 1));
-    if (S.state === 'editor') { let cx = 0, cy = 0; for (const g of S.body) { cx += g.x; cy += g.y; } const z = this.cameras.main.zoom; this.cameras.main.centerOn(cx / S.body.length, cy / S.body.length + this.scale.height * 0.2 / z); }
+    if (S.state !== 'editor') this.cameras.main.setZoom(Math.min(this.scale.width, this.scale.height) / 560);
+    if (S.state === 'editor') {
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const g of S.body) { const r = gR(g) + 20; x0 = Math.min(x0, g.x - r); x1 = Math.max(x1, g.x + r); y0 = Math.min(y0, g.y - r); y1 = Math.max(y1, g.y + r); }
+      const W = this.scale.width, H = this.scale.height; const z = clamp(Math.min(W * 0.9 / (x1 - x0), H * 0.42 / (y1 - y0)), 0.5, 3.2); this.cameras.main.setZoom(z);
+      this.cameras.main.centerOn((x0 + x1) / 2, (y0 + y1) / 2 + H * 0.25 / z);
+    }
     else this.cameras.main.centerOn(S.x, S.y);
     this.draw(); this.hud(); this.radar();
   }
@@ -535,23 +569,24 @@ class Main extends Phaser.Scene {
     // Dekor-Punkte
     g.fillStyle(0xffffff, 0.07); const cs = 140; for (let gx = Math.floor(v.x / cs); gx <= Math.floor(v.right / cs); gx++) for (let gy = Math.floor(v.y / cs); gy <= Math.floor(v.bottom / cs); gy++) { const h = Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453; const f = h - Math.floor(h); g.fillCircle(gx * cs + f * cs, gy * cs + ((f * 7) % 1) * cs, 1.5 + f * 2); }
     g.lineStyle(6, 0x66aacc, 0.5); g.strokeCircle(0, 0, WORLD_R); g.lineStyle(2, 0xffffff, 0.06); g.strokeCircle(0, 0, ZONES[0].r); g.strokeCircle(0, 0, ZONES[1].r);
-    for (const o of obstacles) { if (o.x + o.r < v.x || o.x - o.r > v.right || o.y + o.r < v.y || o.y - o.r > v.bottom) continue; g.fillStyle(0x1c5a3a, 1); g.fillCircle(o.x, o.y, o.r); g.fillStyle(0x2a8a50, 1); g.fillCircle(o.x - o.r * 0.2, o.y - o.r * 0.2, o.r * 0.6); }
-    for (const f of foods) { if (f.x < v.x || f.x > v.right || f.y < v.y || f.y > v.bottom) continue; g.fillStyle(f.t === 3 ? 0xff60ff : f.t === 2 ? 0xff8a70 : f.t === 1 ? 0x5fe07a : 0xb8f8d0, 1); g.fillCircle(f.x, f.y, f.r); if (f.t === 3) { g.lineStyle(2, 0xffffff, 0.8); g.strokeCircle(f.x, f.y, f.r + 4 + Math.sin(S.time * 6) * 2); } }
-    for (const e of enemies) {
+    const ed = S.state === 'editor';
+    if (!ed) for (const o of obstacles) { if (o.x + o.r < v.x || o.x - o.r > v.right || o.y + o.r < v.y || o.y - o.r > v.bottom) continue; g.fillStyle(0x1c5a3a, 1); g.fillCircle(o.x, o.y, o.r); g.fillStyle(0x2a8a50, 1); g.fillCircle(o.x - o.r * 0.2, o.y - o.r * 0.2, o.r * 0.6); }
+    for (const f of ed ? [] : foods) { if (f.x < v.x || f.x > v.right || f.y < v.y || f.y > v.bottom) continue; g.fillStyle(f.t === 3 ? 0xff60ff : f.t === 2 ? 0xff8a70 : f.t === 1 ? 0x5fe07a : 0xb8f8d0, 1); g.fillCircle(f.x, f.y, f.r); if (f.t === 3) { g.lineStyle(2, 0xffffff, 0.8); g.strokeCircle(f.x, f.y, f.r + 4 + Math.sin(S.time * 6) * 2); } }
+    for (const e of ed ? [] : enemies) {
       const cs2 = circles(e); for (let i = cs2.length - 1; i >= 0; i--) { const c = cs2[i]; g.fillStyle(e.flash > 0 ? 0xffffff : e.color, e.stun > 0 ? 0.55 : 1); g.fillCircle(c.x, c.y, c.r); if (i === 0) { g.lineStyle(e.elite || e.boss ? 3 : 1.5, e.elite ? 0xffe040 : 0x000000, 0.7); g.strokeCircle(c.x, c.y, c.r); g.fillStyle(0x000000, 0.8); g.fillCircle(c.x + Math.cos(e.ang + 0.6) * c.r * 0.5, c.y + Math.sin(e.ang + 0.6) * c.r * 0.5, c.r * 0.15); g.fillCircle(c.x + Math.cos(e.ang - 0.6) * c.r * 0.5, c.y + Math.sin(e.ang - 0.6) * c.r * 0.5, c.r * 0.15); } }
       if (e.gift > 0) { g.lineStyle(2, 0xb060ff, 0.8); g.strokeCircle(e.x, e.y, e.r + 4); } if (e.blut > 0) { g.lineStyle(2, 0xff3030, 0.8); g.strokeCircle(e.x, e.y, e.r + 7); }
       if (e.hp < e.maxhp) { g.fillStyle(0x000000, 0.6); g.fillRect(e.x - e.r, e.y - e.r - 10, e.r * 2, 4); g.fillStyle(0xff4040, 1); g.fillRect(e.x - e.r, e.y - e.r - 10, e.r * 2 * Math.max(0, e.hp / e.maxhp), 4); }
     }
     for (const q of projs) { g.fillStyle(q.color, 1); g.fillCircle(q.x, q.y, q.r); }
     for (const a of arcs) { g.lineStyle(2, 0x9cf0ff, 1); g.lineBetween(a.x1, a.y1, a.x2, a.y2); }
-    for (const st of stations) { if (st.x < v.x - 300 || st.x > v.right + 300 || st.y < v.y - 300 || st.y > v.bottom + 300) continue;
+    for (const st of ed ? [] : stations) { if (st.x < v.x - 300 || st.x > v.right + 300 || st.y < v.y - 300 || st.y > v.bottom + 300) continue;
       g.lineStyle(2, st.kind === 'werk' ? 0x66ffcc : 0xffd060, 0.25); g.strokeCircle(st.x, st.y, STATION_R);
       if (st.kind === 'werk') { g.fillStyle(0x2a6a5a, 1); g.fillCircle(st.x, st.y, 42); g.lineStyle(4, 0x66ffcc, 1); g.strokeCircle(st.x, st.y, 42); g.lineStyle(3, 0x66ffcc, 1); g.lineBetween(st.x - 20, st.y, st.x + 20, st.y); g.lineBetween(st.x, st.y - 20, st.x, st.y + 20); }
       else { g.fillStyle(0x6a5a20, 1); g.fillRect(st.x - 34, st.y - 34, 68, 68); g.lineStyle(4, 0xffd060, 1); g.strokeRect(st.x - 34, st.y - 34, 68, 68); g.fillStyle(0xffd060, 1); g.fillCircle(st.x, st.y, 14); } }
     // Spieler
     if (S.state !== 'menu' && S.body.length) {
       for (let i = 0; i < S.copies; i++) if (copyPos[i]) { g.fillStyle(0x70e8ff, 0.7); g.fillCircle(copyPos[i].x, copyPos[i].y, 8); }
-      const blink = S.inv > 0 && Math.floor(S.time * 10) % 2 === 0;
+      const blink = S.state !== 'editor' && S.inv > 0 && Math.floor(S.time * 10) % 2 === 0;
       for (let i = S.body.length - 1; i >= 0; i--) {
         const b = S.body[i]; const r = gR(b); const col = b.typ === 1 ? 0x7f9aa8 : b.typ === 2 ? 0xe07a7a : 0x58d0e0;
         if (b.parent >= 0) { const p = gById(b.parent); g.lineStyle(Math.max(3, r * 0.6), 0x2a8aa0, 1); g.lineBetween(p.x, p.y, b.x, b.y); }
@@ -561,6 +596,8 @@ class Main extends Phaser.Scene {
           if (b.organ === 'stachel' || b.organ === 'haken' || b.organ === 'dorn') { g.fillStyle(d.color, 1); for (let k = -1; k <= 1; k++) { const a = fa + k * 0.7; g.fillTriangle(b.x + Math.cos(a - 0.2) * r, b.y + Math.sin(a - 0.2) * r, b.x + Math.cos(a + 0.2) * r, b.y + Math.sin(a + 0.2) * r, b.x + Math.cos(a) * (r + reachOf(b)), b.y + Math.sin(a) * (r + reachOf(b))); } }
           else if (b.organ === 'sichel') { g.lineStyle(3, d.color, 1); g.beginPath(); g.arc(b.x, b.y, r + reachOf(b) - 4, t * 6, t * 6 + 2.2); g.strokePath(); }
           g.fillStyle(d.color, 1); g.fillCircle(b.x, b.y, r * 0.5); g.lineStyle(1.5, 0xffffff, 0.9); g.strokeCircle(b.x, b.y, r * 0.5); for (let k = 0; k < b.tier; k++) { g.fillStyle(0xffffff, 1); g.fillCircle(b.x - 4 + k * 4, b.y + r * 0.9 + 3, 1.5); } }
+        if (S.state === 'editor' && !b.organ) { g.lineStyle(1.5, 0xffffff, 0.55); g.strokeCircle(b.x, b.y, Math.max(3, r * 0.4)); g.lineBetween(b.x - r * 0.25, b.y, b.x + r * 0.25, b.y); g.lineBetween(b.x, b.y - r * 0.25, b.x, b.y + r * 0.25); }
+        if (b.bud) { g.lineStyle(1.5, 0xffe080, 0.9); g.strokeCircle(b.x, b.y, r + 1); }
         if (S.state === 'editor' && b.id === S.sel) { g.lineStyle(2, 0xffee55, 1); g.strokeCircle(b.x, b.y, r + 5); }
       }
       if (S.shield > 0) { g.lineStyle(2, 0x70e0ff, 0.6); g.strokeCircle(S.x, S.y, gR(S.body[0]) + 14); }
@@ -588,7 +625,7 @@ class Main extends Phaser.Scene {
   }
   hud() {
     if (S.state === 'menu') { $('hud').style.display = 'none'; $('btns').style.display = 'none'; return; }
-    $('hud').style.display = 'block'; $('btns').style.display = S.state === 'play' || S.state === 'pause' ? 'flex' : 'none';
+    $('hud').style.display = S.state === 'editor' ? 'none' : 'block'; $('btns').style.display = S.state === 'play' || S.state === 'pause' ? 'flex' : 'none';
     ($('lp').style as CSSStyleDeclaration).width = clamp(S.hp / maxHp(), 0, 1) * 100 + '%';
     const hasJet = organs('jet').length > 0; ($('en').style as CSSStyleDeclaration).width = S.energy + '%'; $('en').parentElement!.style.display = hasJet ? 'block' : 'none';
     $('boost').style.display = hasJet ? 'block' : 'none'; $('bcal').style.display = meta.ctrl === 'tilt' ? 'block' : 'none';
@@ -632,7 +669,7 @@ $('card').addEventListener('click', ev => {
   else if (act === 'gab') { if (v === 'calm') { S.enemyMult = 0.75; S.stageMult = 0.9; } else { S.enemyMult = 1.4; S.stageMult = 1.3; S.elitePlus = 2; } hideCard(); startStage(); }
 });
 $('card').addEventListener('input', ev => { const t = ev.target as HTMLInputElement; if (t.id === 'sens') { meta.sens = +t.value; $('sensv').textContent = meta.sens.toFixed(1); saveMeta(); } });
-$('panel').addEventListener('click', ev => { const b = (ev.target as HTMLElement).closest('[data-act]') as HTMLButtonElement | null; if (b && !b.disabled) editorAct(b.dataset.act!); });
+$('panel').addEventListener('click', ev => { const b = (ev.target as HTMLElement).closest('[data-act]') as HTMLButtonElement | null; if (b && !b.disabled) editorAct(b.dataset.act!, b.dataset.v); });
 const boostEl = $('boost'); boostEl.addEventListener('pointerdown', e => { boostHeld = true; e.preventDefault(); }); window.addEventListener('pointerup', () => { boostHeld = false; });
 $('bact').addEventListener('click', useStation); $('bcal').addEventListener('click', calibrate); $('bmode').addEventListener('click', toggleMode); $('bpause').addEventListener('click', togglePause);
 
