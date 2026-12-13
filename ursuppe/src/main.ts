@@ -623,9 +623,8 @@ function sim(dt: number, scene: Phaser.Scene) {
   }
   let mobs = 0;
   for (const f of foods) if (f.t === 4 && f.v > 0) {
-    mobs++; f.a = (f.a ?? rnd(0, 6.28)) + rnd(-1, 1) * dt * 3; const dpl = Math.hypot(f.x - S.x, f.y - S.y) || 1;
+    mobs++; f.a = (f.a ?? rnd(0, 6.28)) + rnd(-1, 1) * dt * 3; 
     let vx = Math.cos(f.a) * 45, vy = Math.sin(f.a) * 45;
-    if (dpl < 220) { vx = (f.x - S.x) / dpl * 140; vy = (f.y - S.y) / dpl * 140; }
     f.x += vx * dt; f.y += vy * dt; const dd = Math.hypot(f.x, f.y); if (dd > WORLD_R - 20) { f.x *= (WORLD_R - 20) / dd; f.y *= (WORLD_R - 20) / dd; f.a += 3; }
   }
   if (ml.meat > 0) for (let k = 0; k < 4 && mobs < 45; k++, mobs++) { const a = rnd(0, 6.28), d = rnd(250, 1400); const mx = S.x + Math.cos(a) * d, my = S.y + Math.sin(a) * d; if (Math.hypot(mx, my) < WORLD_R - 30) foods.push({ x: mx, y: my, t: 4, v: 5, r: 7, a: rnd(0, 6.28) }); }
