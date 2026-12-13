@@ -276,7 +276,7 @@ function startMenu() {
    ${g('Zähe Zellen', meta.hpLvl, 5, 15 * (meta.hpLvl + 1), 'g_hp', '+10 % LP')}
    ${g('Fressdrang', meta.dnaLvl, 5, 25 * (meta.dnaLvl + 1), 'g_food', '+5 % DNA')}</div>
   <p><small>Artenbuch: ${Object.entries(meta.kills).map(([k, v]) => k + ' ' + v).join(' · ') || 'noch leer'}</small></p>
-  <div class="row"><button data-act="start" style="font-size:20px;padding:14px 26px">Run starten</button><button data-act="saveoff">Offline speichern (HTML)</button></div>
+  <div class="row"><button data-act="start" style="font-size:20px;padding:14px 26px">Run starten</button><button data-act="saveoff">Spiel herunterladen (.html)</button></div>
   <p><small>Boost gibt es nur mit der Rückstoßdüse (Leertaste oder Boost-Knopf) · Körper umbauen nur an Werkstätten, Organe kaufen bei Händlern (Radar-Ring zeigt die Richtung) · E interagiert · T oder „Modus“: Tippen-Modus (Schüsse und Nahkampf-Ausfall dorthin, wo du tippst) · P Pause.</small></p>`);
 }
 function offerCards() {
@@ -833,11 +833,11 @@ function saveOffline() {
   try {
     const blob = new Blob([PAGE_SRC], { type: 'text/html' }); const url = URL.createObjectURL(blob);
     const a = document.createElement('a'); a.href = url; a.download = 'Ursuppe.html'; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000); document.querySelectorAll('[data-act=saveoff]').forEach(b => { b.textContent = 'Gespeichert: Ursuppe.html ✓'; });
+    setTimeout(() => URL.revokeObjectURL(url), 4000); document.querySelectorAll('[data-act=saveoff]').forEach(b => { b.textContent = 'Heruntergeladen: Ursuppe.html ✓'; });
   } catch { document.querySelectorAll('[data-act=saveoff]').forEach(b => { b.textContent = 'Speichern geht hier nicht'; }); }
 }
 function togglePause() {
-  if (S.state === 'play') { S.state = 'pause'; card(`<h2>Pause</h2><div class="row"><button data-act="resume">Weiter</button>${meta.ctrl === 'tilt' ? '<button data-act="kalib">Neigung neu nullen</button>' : ''}<button data-act="saveoff">Offline speichern</button><button data-act="menu">Run abbrechen</button></div>${meta.ctrl === 'tilt' ? `<div class="row"><label style="flex:1 1 100%">Neigungs-Empfindlichkeit: <b id="sensv">${meta.sens.toFixed(1)}</b>×<br><input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="${meta.sens}" style="width:100%"></label></div>` : ''}`); }
+  if (S.state === 'play') { S.state = 'pause'; card(`<h2>Pause</h2><div class="row"><button data-act="resume">Weiter</button>${meta.ctrl === 'tilt' ? '<button data-act="kalib">Neigung neu nullen</button>' : ''}<button data-act="saveoff">Spiel herunterladen (.html)</button><button data-act="menu">Run abbrechen</button></div>${meta.ctrl === 'tilt' ? `<div class="row"><label style="flex:1 1 100%">Neigungs-Empfindlichkeit: <b id="sensv">${meta.sens.toFixed(1)}</b>×<br><input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="${meta.sens}" style="width:100%"></label></div>` : ''}`); }
   else if (S.state === 'pause') { hideCard(); S.state = 'play'; }
 }
 
