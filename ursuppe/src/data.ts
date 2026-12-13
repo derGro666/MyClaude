@@ -1,9 +1,9 @@
 export type Cat = 'nah' | 'fern' | 'zust' | 'def' | 'move' | 'spez';
 export interface OrganDef { key: string; name: string; cat: Cat; tags: Cat[]; color: number; price: number; desc: string; epic?: boolean }
 export const ORGANS: OrganDef[] = [
-  { key: 'stachel', name: 'Stachel', cat: 'nah', tags: ['nah'], color: 0xffa040, price: 40, desc: 'Kontaktschaden 30. Stufe III: Blutung.' },
-  { key: 'sichel', name: 'Sichel', cat: 'nah', tags: ['nah'], color: 0xffd060, price: 55, desc: 'Kreisende Klinge, trifft alles in der Nähe.' },
-  { key: 'haken', name: 'Hakenstachel', cat: 'nah', tags: ['nah', 'zust'], color: 0xff6060, price: 60, desc: 'Kontaktschaden 18 und immer Blutung.' },
+  { key: 'stachel', name: 'Stachel', cat: 'nah', tags: ['nah'], color: 0xffa040, price: 40, desc: 'Schickt Stachelzellen los (1 pro Stufe), die Gegner in etwa einem Drittel der Fernreichweite rammen. Stufe III: Blutung.' },
+  { key: 'sichel', name: 'Sichel', cat: 'nah', tags: ['nah'], color: 0xffd060, price: 55, desc: 'Wirbelzellen (1 pro Stufe) kreisen weit um dich und treffen alles, was sie berühren.' },
+  { key: 'haken', name: 'Hakenstachel', cat: 'nah', tags: ['nah', 'zust'], color: 0xff6060, price: 60, desc: 'Hakenzellen (1 pro Stufe) heften sich an Gegner und lassen sie bluten.' },
   { key: 'dorn', name: 'Dornenhaut', cat: 'def', tags: ['def', 'nah'], color: 0xc08040, price: 45, desc: 'Rüstung und Dornen: Berührende Gegner nehmen Schaden.' },
   { key: 'spuck', name: 'Spuckdrüse', cat: 'fern', tags: ['fern'], color: 0x60ff90, price: 40, desc: 'Schießt Geschosse (18 Schaden).' },
   { key: 'salve', name: 'Streudrüse', cat: 'fern', tags: ['fern'], color: 0x90ffd0, price: 60, desc: 'Fächer aus 3 Geschossen.' },

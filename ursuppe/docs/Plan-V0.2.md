@@ -1,5 +1,8 @@
 # Ursuppe V0.2 – Umsetzungsplan
 
+> **Änderung 13.12.:** Nahkampforgane sind jetzt Begleit-Zellen (Drohnen, Reichweite etwa ⅓ der Projektilwaffen). Siehe `Begleitzellen-Konzept.md`. Wo hier „Kegel“, „Zeigrichtung“ oder „Kontakt“ für Nahkampf steht, gilt das neue Konzept.
+
+
 Stand: 12.12.2026 · Grundlage: Code `ursuppe/` (Merge PR #4), Konzept Version 3, `docs/Inhaltsliste-V0.2.md`.
 Ausführung: **Sonnet mittel**, nur die markierten Etappen **Opus mittel**. Einfache Änderungen kommen zuerst.
 

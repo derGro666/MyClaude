@@ -85,6 +85,52 @@ function pw(g: Glied) { const d = ORG[g.organ!]; const res = L.capMult(1 + 0.25 
 const dmgMul = () => S.mods.dmg * (S.tap ? 1.2 : 1) * L.growDmg(totalGP());
 const REACH: Record<string, number> = { stachel: 24, haken: 20, sichel: 30, dorn: 8 };
 const reachOf = (g: Glied) => (REACH[g.organ!] ?? 0) + (g.tier - 1) * 5 + (g.form === 2 ? 6 : 0);
+// ---------- Begleit-Zellen (Nahkampf als Drohnen) ----------
+interface Drone { x: number; y: number; ph: number; cd: number; rec: number; cl: number; tgt: number }
+const drones = new Map<number, Drone[]>();
+const DRONE_KEYS = ['stachel', 'haken', 'sichel'];
+const droneLeash = (g: Glied) => 130 + 10 * (g.tier - 1); // etwa ein Drittel der Fernkampfreichweite (380)
+const droneOrbit = (g: Glied, d: Drone, i: number, n: number, t: number) => {
+  const sich = g.organ === 'sichel'; const rad = gR(g) + (sich ? 55 + 10 * g.tier : 22); const a = (sich ? t * 5 : t * 2.2) + i * 6.283 / n;
+  d.ph = a; return { x: g.x + Math.cos(a) * rad, y: g.y + Math.sin(a) * rad };
+};
+function updateDrones(dt: number) {
+  const alive = new Set<number>();
+  for (const g of S.body) {
+    if (!g.organ || !DRONE_KEYS.includes(g.organ)) continue; alive.add(g.id);
+    let arr = drones.get(g.id); if (!arr) { arr = []; drones.set(g.id, arr); }
+    while (arr.length < g.tier) arr.push({ x: g.x, y: g.y, ph: 0, cd: 0, rec: 0, cl: 0, tgt: -1 }); arr.length = g.tier;
+    const key = g.organ; const pd = pw(g) / TIERMULT[g.tier]; const dmgm = dmgMul(); const formB = g.form === 2 ? 1.25 : 1; const leash = droneLeash(g);
+    arr.forEach((d, i) => {
+      d.cd -= dt; d.rec -= dt; const orb = droneOrbit(g, d, i, arr.length, S.time);
+      let wx = orb.x, wy = orb.y, speed = 480;
+      const active = !S.tap || S.strike > 0;
+      const victim = d.tgt >= 0 ? enemies.find(e => e.id === d.tgt && e.hp > 0) : undefined;
+      if (key === 'sichel') {
+        d.x += (wx - d.x) * Math.min(1, dt * 14); d.y += (wy - d.y) * Math.min(1, dt * 14);
+        if (active) for (const e of enemies) { const mk = g.id * 10 + i + 1000; const cd = e.mcd[mk] || 0; if (cd > 0) { e.mcd[mk] = cd - dt; continue; } for (const c of circles(e)) if (Math.hypot(c.x - d.x, c.y - d.y) < c.r + 8) { const kd = Math.atan2(e.y - d.y, e.x - d.x); const km = e.boss ? 0.1 : clamp(12 / e.r, 0.2, 1) * 200; hurtEnemy(e, 15 * pd * dmgm * formB, 0, g.tier >= 3 ? 3 : 0, 0, Math.cos(kd) * km, Math.sin(kd) * km); e.mcd[mk] = 0.4; break; } }
+        return;
+      }
+      if (d.cl > 0 && victim) { d.cl -= dt; wx = victim.x; wy = victim.y; d.x += (wx - d.x) * Math.min(1, dt * 12); d.y += (wy - d.y) * Math.min(1, dt * 12);
+        if (d.cd <= 0) { hurtEnemy(victim, 7 * pd * dmgm * formB, 0, 5 * pd * (g.tier >= 3 ? 2 : 1)); d.cd = 0.5; }
+        if (d.cl <= 0) { d.tgt = -1; d.rec = 0.4; } return; }
+      d.cl = 0; d.tgt = -1;
+      let best: { e: Enemy; c: Circ } | null = null, bd = 1e9;
+      if (active && d.rec <= 0) for (const e of enemies) for (const c of circles(e)) { const dh = Math.hypot(c.x - g.x, c.y - g.y) - c.r; if (dh > leash) continue; const dd = Math.hypot(c.x - d.x, c.y - d.y) - (e.mode === 'jagen' && e.target === -1 ? 120 : 0); if (dd < bd) { bd = dd; best = { e, c }; } }
+      if (best) {
+        wx = best.c.x; wy = best.c.y; speed = 520;
+        if (Math.hypot(best.c.x - d.x, best.c.y - d.y) < best.c.r + 8 && d.cd <= 0) {
+          const e = best.e; const kd = Math.atan2(e.y - d.y, e.x - d.x), km = e.boss ? 0.1 : clamp(12 / e.r, 0.2, 1) * 220;
+          if (key === 'stachel') { hurtEnemy(e, 24 * pd * dmgm * formB, 0, g.tier >= 3 ? 5 : 0, 0, Math.cos(kd) * km, Math.sin(kd) * km); d.cd = 0.6; d.rec = 0.3; }
+          else { hurtEnemy(e, 12 * pd * dmgm * formB, 0, 5 * pd); d.cd = 0.5; d.cl = 1.6; d.tgt = e.id; }
+        }
+      }
+      const dx = wx - d.x, dy = wy - d.y, l = Math.hypot(dx, dy) || 1; const st = Math.min(l, speed * dt); d.x += dx / l * st; d.y += dy / l * st;
+      if (d.rec > 0) { d.x += (orb.x - d.x) * Math.min(1, dt * 6); d.y += (orb.y - d.y) * Math.min(1, dt * 6); }
+    });
+  }
+  for (const k of [...drones.keys()]) if (!alive.has(k)) drones.delete(k);
+}
 const organs = (key: string) => S.body.filter(g => g.organ === key);
 function maxHp() { return (100 + L.growHp(totalGP()) + S.body.reduce((a, g) => a + (g.thick - 1) * 4 * L.HP_PER_THICK_STEP, 0)) * S.mods.hp * (1 + 0.1 * meta.hpLvl); }
 function armor() { let a = 0; for (const g of S.body) { if (g.organ === 'panzer') a += 2 * pw(g); if (g.organ === 'dorn') a += 1.5 * pw(g); if (g.typ === 1) a += 1.5; } return a; }
@@ -516,9 +562,8 @@ function sim(dt: number, scene: Phaser.Scene) {
       if (key === 'strom') { const t = tgt!; if (Math.hypot(t.c.x - g.x, t.c.y - g.y) - t.c.r > 190 && !S.tap) continue; hurtEnemy(t.e, 14 * p * dmgm, 0, 0, 0.35); floatText(t.c.x, t.c.y, '⚡', '#8cf'); arcs.push({ x1: g.x, y1: g.y, x2: t.c.x, y2: t.c.y, t: 0.15 }); }
       else { fire(g.x, g.y, ang!, 1); for (let i = 0; i < S.copies; i++) if (copyPos[i]) fire(copyPos[i].x, copyPos[i].y, ang!, 0.5); }
       g.cd = ({ spuck: 0.6, salve: 1.4, gift: 0.9, strom: 1.2 } as Record<string, number>)[key];
-    } else if (key === 'stachel' || key === 'haken' || key === 'sichel' || key === 'dorn') {
-      if (S.tap && S.strike <= 0 && key !== 'dorn') continue;
-      const reach = gR(g) + reachOf(g); const cone = key === 'stachel' || key === 'haken';
+    } else if (key === 'dorn') {
+      const reach = gR(g) + reachOf(g); const cone = false;
       for (const e of enemies) {
         const cd = e.mcd[g.id] || 0; if (cd > 0) { e.mcd[g.id] = cd - dt; continue; }
         let hit = false;
@@ -530,14 +575,12 @@ function sim(dt: number, scene: Phaser.Scene) {
         if (!hit) continue;
         const kd = Math.atan2(e.y - g.y, e.x - g.x), km = e.boss ? 0.1 : clamp(12 / e.r, 0.2, 1) * 260;
         const kx = Math.cos(kd) * km, ky = Math.sin(kd) * km;
-        if (key === 'stachel') hurtEnemy(e, 30 * p * dmgm * formB, 0, g.tier >= 3 ? 5 : 0, 0, kx, ky);
-        else if (key === 'haken') hurtEnemy(e, 18 * p * dmgm * formB, 0, 5 * p, 0, kx, ky);
-        else if (key === 'sichel') hurtEnemy(e, 14 * p * dmgm * formB, 0, 0, 0, kx * 0.6, ky * 0.6);
-        else hurtEnemy(e, 12 * p * dmgm, 0, 0, 0, kx * 0.5, ky * 0.5);
-        e.mcd[g.id] = key === 'sichel' ? 0.4 : 0.5;
+        hurtEnemy(e, 12 * p * dmgm, 0, 0, 0, kx * 0.5, ky * 0.5);
+        e.mcd[g.id] = 0.5;
       }
     }
   }
+  updateDrones(dt);
   // Kopien in Formation
   const slots = [[-45, -32], [-45, 32], [-80, 0]];
   for (let i = 0; i < S.copies; i++) {
@@ -736,8 +779,8 @@ class Main extends Phaser.Scene {
         g.fillStyle(blink ? 0xffffff : i === 0 ? 0x80f0ff : col, 1);
         if (b.form === 1) g.fillEllipse(b.x, b.y, r * 2.5, r * 1.6); else if (b.form === 2) { const a = b.ang + (b.parent < 0 ? Math.PI : 0); g.fillTriangle(b.x + Math.cos(a) * r * 1.5, b.y + Math.sin(a) * r * 1.5, b.x + Math.cos(a + 2.4) * r, b.y + Math.sin(a + 2.4) * r, b.x + Math.cos(a - 2.4) * r, b.y + Math.sin(a - 2.4) * r); } else g.fillCircle(b.x, b.y, r);
         if (b.organ) { const d = ORG[b.organ]; const fa = b.ang; const t = S.time;
-          if (b.organ === 'stachel' || b.organ === 'haken' || b.organ === 'dorn') { g.fillStyle(d.color, 1); for (let k = -1; k <= 1; k++) { const a = fa + k * 0.7; g.fillTriangle(b.x + Math.cos(a - 0.2) * r, b.y + Math.sin(a - 0.2) * r, b.x + Math.cos(a + 0.2) * r, b.y + Math.sin(a + 0.2) * r, b.x + Math.cos(a) * (r + reachOf(b)), b.y + Math.sin(a) * (r + reachOf(b))); } }
-          else if (b.organ === 'sichel') { g.lineStyle(3, d.color, 1); g.beginPath(); g.arc(b.x, b.y, r + reachOf(b) - 4, t * 6, t * 6 + 2.2); g.strokePath(); }
+          if (b.organ === 'dorn') { g.fillStyle(d.color, 1); for (let k = -1; k <= 1; k++) { const a = fa + k * 0.7; g.fillTriangle(b.x + Math.cos(a - 0.2) * r, b.y + Math.sin(a - 0.2) * r, b.x + Math.cos(a + 0.2) * r, b.y + Math.sin(a + 0.2) * r, b.x + Math.cos(a) * (r + reachOf(b)), b.y + Math.sin(a) * (r + reachOf(b))); } }
+          else if (DRONE_KEYS.includes(b.organ)) { g.lineStyle(1, d.color, 0.35); g.strokeCircle(b.x, b.y, b.organ === 'sichel' ? r + 55 + 10 * b.tier : r + 22); const ds = drones.get(b.id); if (ds) ds.forEach((dr, di) => { if (S.state === 'editor') { const o = droneOrbit(b, dr, di, ds.length, t); dr.x = o.x; dr.y = o.y; } g.lineStyle(1, d.color, 0.3); g.lineBetween(b.x, b.y, dr.x, dr.y); g.fillStyle(d.color, 1); g.fillCircle(dr.x, dr.y, 6); g.lineStyle(1.5, 0xffffff, 0.95); g.strokeCircle(dr.x, dr.y, 6); if (b.organ !== 'sichel') { const aa = Math.atan2(dr.y - b.y, dr.x - b.x); g.fillStyle(0xffffff, 1); g.fillTriangle(dr.x + Math.cos(aa) * 10, dr.y + Math.sin(aa) * 10, dr.x + Math.cos(aa + 2.2) * 5, dr.y + Math.sin(aa + 2.2) * 5, dr.x + Math.cos(aa - 2.2) * 5, dr.y + Math.sin(aa - 2.2) * 5); } }); }
           g.fillStyle(d.color, 1); g.fillCircle(b.x, b.y, r * 0.5); g.lineStyle(1.5, 0xffffff, 0.9); g.strokeCircle(b.x, b.y, r * 0.5); for (let k = 0; k < b.tier; k++) { g.fillStyle(0xffffff, 1); g.fillCircle(b.x - 4 + k * 4, b.y + r * 0.9 + 3, 1.5); } }
         if (S.state === 'editor' && !b.organ) { g.lineStyle(1.5, 0xffffff, 0.55); g.strokeCircle(b.x, b.y, Math.max(3, r * 0.4)); g.lineBetween(b.x - r * 0.25, b.y, b.x + r * 0.25, b.y); g.lineBetween(b.x, b.y - r * 0.25, b.x, b.y + r * 0.25); }
         if (b.bud) { g.lineStyle(1.5, 0xffe080, 0.9); g.strokeCircle(b.x, b.y, r + 1); }
