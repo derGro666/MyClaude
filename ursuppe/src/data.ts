@@ -17,6 +17,11 @@ export const ORGANS: OrganDef[] = [
   { key: 'magnet', name: 'Magnetorgan', cat: 'spez', tags: ['spez'], color: 0xff60ff, price: 45, desc: 'Zieht Nahrung heran.' },
   { key: 'lippe', name: 'Fresslippe', cat: 'spez', tags: ['spez'], color: 0xffc0a0, price: 50, desc: 'Größeres Maul und +10 % DNA.' },
 ];
+export type Rar = 'c' | 's' | 'e';
+const RAR_MAP: Record<string, Rar> = { strom: 's', jet: 's' };
+export const rarOf = (key: string): Rar => RAR_MAP[key] ?? 'c';
+export const RAR_NAME: Record<Rar, string> = { c: 'gewöhnlich', s: 'selten', e: 'episch' };
+export const RAR_COL: Record<Rar, string> = { c: '#aab', s: '#6af', e: '#c8f' };
 export const ORG = Object.fromEntries(ORGANS.map(o => [o.key, o])) as Record<string, OrganDef>;
 export const TIERMULT = [0, 1, 1.6, 2.4];
 export type Align = 'nah' | 'fern' | 'zust' | 'def';
@@ -31,13 +36,31 @@ export const MAULS = [
   { key: 'fleisch', name: 'Fleischfresser', plant: 0, meat: 2.5, desc: 'Nur Fleisch (250 %) und kleine Futter-Tierchen. Pflanzen liefern nichts.' },
   { key: 'alles', name: 'Allesfresser', plant: 0.85, meat: 0.85, desc: 'Alles zu 85 %. Muss im Genom freigeschaltet werden.', locked: true },
 ];
-export interface StatMut { key: string; name: string; desc: string; risk?: boolean }
+export interface StatMut { key: string; name: string; desc: string; risk?: boolean; w: number; once?: boolean; max?: number; needs?: 'melee' | 'bolt' | 'copy' }
 export const STATMUTS: StatMut[] = [
-  { key: 'hp', name: 'Zähe Haut', desc: '+25 % maximale LP, heilt 30.' },
-  { key: 'speed', name: 'Flinke Zellen', desc: '+10 % Tempo.' },
-  { key: 'dna', name: 'Gieriges Maul', desc: '+20 % DNA aus Nahrung.' },
-  { key: 'dmg', name: 'Kräftige Enzyme', desc: '+15 % Schaden.' },
-  { key: 'risk', name: 'Wilde Mutation', desc: 'Risiko: +50 % Schaden, aber −25 % maximale LP.', risk: true },
+  { key: 'hp', name: 'Zähe Haut', desc: '+20 % LP, heilt 30.', w: 0.6 },
+  { key: 'speed', name: 'Flinke Zellen', desc: '+8 % Tempo.', w: 0.6 },
+  { key: 'dna', name: 'Gieriges Maul', desc: '+15 % DNA aus Nahrung.', w: 0.6 },
+  { key: 'dmg', name: 'Kräftige Enzyme', desc: '+12 % Schaden.', w: 0.6 },
+  { key: 'cdr', name: 'Signalproteine', desc: 'Organe laden 8 % schneller.', w: 0.5 },
+  { key: 'regen', name: 'Ribosomen', desc: '+0,6 LP pro Sekunde.', w: 0.5 },
+  { key: 'mito', name: 'Mitochondrien', desc: '+30 % Energieladung, Boost kostet 10 % weniger.', w: 0.4 },
+  { key: 'zyto', name: 'Zytoskelett', desc: '+2 Rüstung, 30 % weniger Rückstoß.', w: 0.5 },
+  { key: 'reiz', name: 'Reizverstärker', desc: '+18 % Schaden der Begleit-Zellen.', w: 0.5, needs: 'melee' },
+  { key: 'hals', name: 'Langer Hals', desc: '+18 % Reichweite und Flugdauer der Geschosse.', w: 0.5, needs: 'bolt' },
+  { key: 'doppel', name: 'Doppelkammer', desc: '+1 Geschoss je Schussorgan (höchstens 2).', w: 0.2, max: 2, needs: 'bolt' },
+  { key: 'kata', name: 'Katalysator', desc: 'Gift und Blutung halten 25 % länger.', w: 0.4 },
+  { key: 'wund', name: 'Wundbrand', desc: 'Blutung +40 % Schaden.', w: 0.4 },
+  { key: 'leit', name: 'Leitfähigkeit', desc: 'Zitterorgan betäubt 0,15 s länger.', w: 0.3 },
+  { key: 'reso', name: 'Resonator', desc: 'Resonanz +10 % je Nachbarglied.', w: 0.4 },
+  { key: 'narbe', name: 'Narbengewebe', desc: 'Nach einem Treffer 1 s lang 30 % weniger Schaden.', w: 0.4 },
+  { key: 'jaeger', name: 'Jägerinstinkt', desc: 'Jeder Kill gibt +3 DNA.', w: 0.5 },
+  { key: 'speicher', name: 'Speicherzellen', desc: 'Stufenende: +10 % DNA (höchstens 40).', w: 0.4 },
+  { key: 'kern', name: 'Kernteilung', desc: 'Kopien richten 20 Prozentpunkte mehr Schaden an.', w: 0.3, needs: 'copy' },
+  { key: 'crit', name: 'Volltreffer', desc: '+10 % Chance auf doppelten Schaden.', w: 0.3 },
+  { key: 'glyko', name: 'Glykokalyx', desc: 'Einmalig: blockt alle 10 s einen Treffer.', w: 0.3, once: true },
+  { key: 'chemo', name: 'Chemotaxis', desc: 'Einmalig: Ansaug- und Magnetradius +40 %.', w: 0.4, once: true },
+  { key: 'risk', name: 'Wilde Mutation', desc: 'Risiko: +50 % Schaden, aber −25 % maximale LP.', risk: true, w: 0.25 },
 ];
 export const ZONES = [
   { name: 'Flachwasser', r: 1100, bg: 0x0b3a52, f: 1 },

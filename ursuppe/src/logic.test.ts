@@ -27,4 +27,9 @@ describe('logic', () => {
     const a = L.dietWeights(0, 0), b = L.dietWeights(0, 10); expect(b[0]).toBeLessThan(a[0]); expect(b[1]).toBeGreaterThan(a[1]);
   });
   it('Erbgut ohne Malus, Überleben zählt', () => { expect(L.erbgut(3, 1, 1, 500, 10)).toBeGreaterThan(L.erbgut(3, 1, 1, 500, 2)); });
+  it('Seltenheit: selten erscheint etwa 0,45-mal so oft wie gewöhnlich', () => {
+    const w = [L.rarityWeight('c'), L.rarityWeight('s')]; const n = [0, 0]; for (let i = 0; i < 10000; i++) n[L.pickIndex(w, Math.random())]++;
+    expect(n[1] / n[0]).toBeGreaterThan(0.37); expect(n[1] / n[0]).toBeLessThan(0.53);
+    expect(L.rarityWeight('s', 2)).toBeCloseTo(0.63, 5);
+  });
 });
