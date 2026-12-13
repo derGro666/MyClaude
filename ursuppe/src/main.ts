@@ -22,8 +22,8 @@ const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(met
 // ---------- Typen ----------
 interface Glied { len: number; thick: number; bud: boolean; id: number; parent: number; off: number; dist: number; baseR: number; form: number; typ: number; organ: string | null; tier: number; gp: number; x: number; y: number; ang: number; cd: number }
 interface Circ { x: number; y: number; r: number }
-interface Enemy { id: number; role: number; elite: boolean; boss: number; x: number; y: number; vx: number; vy: number; ang: number; segs: Circ[]; r: number; kp: number; hp: number; maxhp: number; speed: number; contact: number; shoots: boolean; cdShot: number; cdSpecial: number; cdHit: number; mcd: Record<number, number>; gift: number; giftDps: number; blut: number; blutDps: number; stun: number; flash: number; wander: number; color: number; alert: boolean; dash: number; dashAng: number; bv: boolean; bud: number; bud0: number; mode: string; target: number; retarget: number; acc: number; accT: number; kx: number; ky: number; warn: number; wind: number; lunge: number; lungeAng: number; cdLunge: number; fx: number; fy: number; hasF: boolean; diet: number; killer?: Enemy }
-interface Proj { x: number; y: number; vx: number; vy: number; life: number; dmg: number; mine: boolean; gift: number; blut: number; r: number; color: number }
+interface Enemy { id: number; role: number; elite: boolean; boss: number; x: number; y: number; vx: number; vy: number; ang: number; segs: Circ[]; r: number; kp: number; hp: number; maxhp: number; speed: number; contact: number; shoots: boolean; cdShot: number; cdSpecial: number; cdHit: number; mcd: Record<number, number>; gift: number; giftDps: number; blut: number; blutDps: number; stun: number; flash: number; wander: number; color: number; alert: boolean; dash: number; dashAng: number; bv: boolean; bud: number; bud0: number; mode: string; target: number; retarget: number; acc: number; accT: number; kx: number; ky: number; warn: number; wind: number; lunge: number; lungeAng: number; cdLunge: number; fx: number; fy: number; hasF: boolean; diet: number; st: Record<string, number>; killer?: Enemy }
+interface Proj { x: number; y: number; vx: number; vy: number; life: number; dmg: number; mine: boolean; gift: number; blut: number; r: number; color: number; pierce?: number; home?: number; boom?: number; st?: string; hits?: number[] }
 interface Food { x: number; y: number; t: number; v: number; r: number; a?: number }
 const ROLES = ['Beute', 'Ebenbürtig', 'Jäger', 'Titan'];
 const ROLEF = L.ROLE_FACTOR;
@@ -36,11 +36,15 @@ const S = {
   respawns: 0, copies: 0, mods: { speed: 1, dna: 1, dmg: 1, hp: 1 }, mut: {} as Record<string, number>, glykoCd: 0, algMul: 1, plantMul: 1, meatMul: 1, jagdPlus: 0, bosses: 0, time: 0, kills: 0,
   align: 'nah' as Align, maul: 'alles', gefahr: 1, stageMult: 1, enemyMult: 1, elitePlus: 0,
   x: 0, y: 0, vx: 0, vy: 0, ang: 0, inv: 0, bossAlive: false, bossSpawned: false, sel: 0,
-  held: null as null | { key: string; tier: number }, tap: false, strike: 0, won: false, stageClear: false, openMut: false, grace: 0, dnaGrow: 0, dnaOther: 0,
+  held: null as null | { key: string; tier: number }, tap: false, strike: 0, won: false, stageClear: false, openMut: false, grace: 0, dnaGrow: 0, dnaOther: 0, zyste: 0, inkCd: 0, adrenal: false,
 };
 let enemies: Enemy[] = []; let projs: Proj[] = []; let foods: Food[] = []; let nextEid = 1;
 let copyPos: { x: number; y: number }[] = [];
 let rings: { x: number; y: number; t: number; r: number }[] = [];
+let fxs: { x: number; y: number; r: number; t: number; t0: number; col: number }[] = [];
+let mines: { x: number; y: number; t: number; owner: number; p: number }[] = [];
+let clouds: { x: number; y: number; t: number }[] = [];
+const beams = new Map<number, { tgt: number; t: number }>();
 let hurtFlash = 0, shakeReq = 0;
 let texts: { x: number; y: number; t: number; s: string; color: string }[] = [];
 let boostHeld = false; const keys: Record<string, boolean> = {};
@@ -85,37 +89,46 @@ function layout(dt: number, snap: boolean) {
 function neighborsWithOrgan(g: Glied) { let n = 0; for (const o of S.body) if (o !== g && o.organ && (o.id === g.parent || o.parent === g.id)) n++; return n; }
 function groupBonus(cat: string) { const n = S.body.filter(g => g.organ && ORG[g.organ].cat === cat).length; return n >= 4 ? 1.25 : n >= 2 ? 1.1 : 1; }
 function pw(g: Glied) { const d = ORG[g.organ!]; const res = L.capMult(1 + (0.25 + 0.1 * mc('reso')) * Math.min(2, neighborsWithOrgan(g))); return TIERMULT[g.tier] * res * groupBonus(d.cat) * (g.typ === 3 ? 1.15 : 1); }
-const dmgMul = () => S.mods.dmg * (S.tap ? 1.2 : 1) * L.growDmg(totalGP());
+const dmgMul = () => S.mods.dmg * (S.adrenal ? 1.3 : 1) * (S.tap ? 1.2 : 1) * L.growDmg(totalGP());
 const REACH: Record<string, number> = { stachel: 24, haken: 20, sichel: 30, dorn: 8 };
 const reachOf = (g: Glied) => (REACH[g.organ!] ?? 0) + (g.tier - 1) * 5 + (g.form === 2 ? 6 : 0);
 // ---------- Begleit-Zellen (Nahkampf als Drohnen) ----------
 interface Drone { x: number; y: number; ph: number; cd: number; rec: number; cl: number; tgt: number }
 const drones = new Map<number, Drone[]>();
-const DRONE_KEYS = ['stachel', 'haken', 'sichel'];
+const SPIN = new Set(['sichel', 'peitsche', 'phagen']);
+const DRONE_KEYS = ['stachel', 'haken', 'sichel', 'kiefer', 'ramm', 'saug', 'zange', 'stoss', 'peitsche', 'phagen'];
+const HIT: Record<string, { dmg: number; cd: number; knock: number; heal?: number; stun?: number; stun3?: number; blut3?: number }> = {
+  stachel: { dmg: 24, cd: 0.6, knock: 220, blut3: 5 }, kiefer: { dmg: 30, cd: 1.0, knock: 120, heal: 0.3, blut3: 6 },
+  ramm: { dmg: 8, cd: 0.45, knock: 260 }, stoss: { dmg: 55, cd: 1.8, knock: 340, stun3: 0.6 }, zange: { dmg: 26, cd: 2.2, knock: 60, stun: 1.0 },
+};
+const droneCount = (g: Glied) => g.organ === 'phagen' ? (g.tier >= 3 ? 5 : 3) : g.tier;
+const depthOf = (g: Glied) => { let n = 0; let c: Glied | undefined = g; while (c && c.parent >= 0) { n++; c = gById(c.parent); } return n; };
 const droneLeash = (g: Glied) => 130 + 10 * (g.tier - 1); // etwa ein Drittel der Fernkampfreichweite (380)
 const droneOrbit = (g: Glied, d: Drone, i: number, n: number, t: number) => {
-  const sich = g.organ === 'sichel'; const rad = gR(g) + (sich ? 55 + 10 * g.tier : 22); const a = (sich ? t * 5 : t * 2.2) + i * 6.283 / n;
-  d.ph = a; return { x: g.x + Math.cos(a) * rad, y: g.y + Math.sin(a) * rad };
+  const k = g.organ; const spin = SPIN.has(k!); const rad = gR(g) + (k === 'sichel' ? 55 + 10 * g.tier : k === 'peitsche' ? 38 + 8 * Math.min(6, depthOf(g)) : k === 'phagen' ? 30 : 22);
+  const a = (spin ? t * (k === 'phagen' ? 6.5 : 5) : t * 2.2) + i * 6.283 / n; d.ph = a; return { x: g.x + Math.cos(a) * rad, y: g.y + Math.sin(a) * rad };
 };
 function updateDrones(dt: number) {
   const alive = new Set<number>();
   for (const g of S.body) {
     if (!g.organ || !DRONE_KEYS.includes(g.organ)) continue; alive.add(g.id);
     let arr = drones.get(g.id); if (!arr) { arr = []; drones.set(g.id, arr); }
-    while (arr.length < g.tier) arr.push({ x: g.x, y: g.y, ph: 0, cd: 0, rec: 0, cl: 0, tgt: -1 }); arr.length = g.tier;
+    const cnt = droneCount(g); while (arr.length < cnt) arr.push({ x: g.x, y: g.y, ph: 0, cd: 0, rec: 0, cl: 0, tgt: -1 }); arr.length = cnt;
     const key = g.organ; const pd = pw(g) / TIERMULT[g.tier] * (1 + 0.18 * mc('reiz')); const dmgm = dmgMul(); const formB = g.form === 2 ? 1.25 : 1; const leash = droneLeash(g);
+    const heal = (x: number, f: number) => { S.hp = Math.min(maxHp(), S.hp + x * f); };
     arr.forEach((d, i) => {
       d.cd -= dt; d.rec -= dt; const orb = droneOrbit(g, d, i, arr.length, S.time);
       let wx = orb.x, wy = orb.y, speed = 480;
       const active = !S.tap || S.strike > 0;
       const victim = d.tgt >= 0 ? enemies.find(e => e.id === d.tgt && e.hp > 0) : undefined;
-      if (key === 'sichel') {
+      if (SPIN.has(key)) {
         d.x += (wx - d.x) * Math.min(1, dt * 14); d.y += (wy - d.y) * Math.min(1, dt * 14);
-        if (active) for (const e of enemies) { const mk = g.id * 10 + i + 1000; const cd = e.mcd[mk] || 0; if (cd > 0) { e.mcd[mk] = cd - dt; continue; } for (const c of circles(e)) if (Math.hypot(c.x - d.x, c.y - d.y) < c.r + 8) { const kd = Math.atan2(e.y - d.y, e.x - d.x); const km = e.boss ? 0.1 : clamp(12 / e.r, 0.2, 1) * 200; hurtEnemy(e, 15 * pd * dmgm * formB, 0, g.tier >= 3 ? 3 : 0, 0, Math.cos(kd) * km, Math.sin(kd) * km); e.mcd[mk] = 0.4; break; } }
+        const dm = key === 'sichel' ? 15 : key === 'phagen' ? 9 : 10 + 4 * Math.min(6, depthOf(g)); const cdv = key === 'sichel' ? 0.4 : key === 'phagen' ? 0.35 : 0.5;
+        if (active) for (const e of enemies) { const mk = g.id * 10 + i + 1000; const cd = e.mcd[mk] || 0; if (cd > 0) { e.mcd[mk] = cd - dt; continue; } for (const c of circles(e)) if (Math.hypot(c.x - d.x, c.y - d.y) < c.r + 8) { const kd = Math.atan2(e.y - d.y, e.x - d.x); const km = e.boss ? 0.1 : clamp(12 / e.r, 0.2, 1) * (key === 'phagen' ? 80 : 200); hurtEnemy(e, dm * pd * dmgm * formB, key === 'phagen' && g.tier >= 3 ? 4 : 0, key === 'sichel' && g.tier >= 3 ? 3 : 0, 0, Math.cos(kd) * km, Math.sin(kd) * km); e.mcd[mk] = cdv; break; } }
         return;
       }
       if (d.cl > 0 && victim) { d.cl -= dt; wx = victim.x; wy = victim.y; d.x += (wx - d.x) * Math.min(1, dt * 12); d.y += (wy - d.y) * Math.min(1, dt * 12);
-        if (d.cd <= 0) { hurtEnemy(victim, 7 * pd * dmgm * formB, 0, 5 * pd * (g.tier >= 3 ? 2 : 1)); d.cd = 0.5; }
+        if (d.cd <= 0) { const dm = (key === 'saug' ? 5 : 7) * pd * dmgm * formB; hurtEnemy(victim, dm, 0, key === 'haken' ? 5 * pd * (g.tier >= 3 ? 2 : 1) : 0); if (key === 'saug') { applyStatus(victim, 'nass', 3); heal(dm, g.tier >= 3 ? 0.75 : 0.5); } d.cd = key === 'saug' ? 0.25 : 0.5; }
         if (d.cl <= 0) { d.tgt = -1; d.rec = 0.4; } return; }
       d.cl = 0; d.tgt = -1;
       let best: { e: Enemy; c: Circ } | null = null, bd = 1e9;
@@ -123,9 +136,11 @@ function updateDrones(dt: number) {
       if (best) {
         wx = best.c.x; wy = best.c.y; speed = 520;
         if (Math.hypot(best.c.x - d.x, best.c.y - d.y) < best.c.r + 8 && d.cd <= 0) {
-          const e = best.e; const kd = Math.atan2(e.y - d.y, e.x - d.x), km = e.boss ? 0.1 : clamp(12 / e.r, 0.2, 1) * 220;
-          if (key === 'stachel') { hurtEnemy(e, 24 * pd * dmgm * formB, 0, g.tier >= 3 ? 5 : 0, 0, Math.cos(kd) * km, Math.sin(kd) * km); d.cd = 0.6; d.rec = 0.3; }
-          else { hurtEnemy(e, 12 * pd * dmgm * formB, 0, 5 * pd); d.cd = 0.5; d.cl = 1.6; d.tgt = e.id; }
+          const e = best.e; const kd = Math.atan2(e.y - d.y, e.x - d.x), km0 = e.boss ? 0.1 : clamp(12 / e.r, 0.2, 1);
+          if (key === 'haken' || key === 'saug') { hurtEnemy(e, 12 * pd * dmgm * formB, 0, key === 'haken' ? 5 * pd : 0); d.cd = 0.5; d.cl = key === 'saug' ? 2 : 1.6; d.tgt = e.id; }
+          else { const h = HIT[key]; let dm = h.dmg; if (key === 'ramm') dm += 0.1 * Math.hypot(S.vx, S.vy);
+            const km = km0 * h.knock; hurtEnemy(e, dm * pd * dmgm * formB, 0, g.tier >= 3 && h.blut3 ? h.blut3 : 0, (h.stun ?? 0) + (g.tier >= 3 ? (h.stun3 ?? 0) : 0), Math.cos(kd) * km, Math.sin(kd) * km);
+            if (h.heal) heal(dm * pd * dmgm, h.heal); d.cd = h.cd; d.rec = 0.3; }
         }
       }
       const dx = wx - d.x, dy = wy - d.y, l = Math.hypot(dx, dy) || 1; const st = Math.min(l, speed * dt); d.x += dx / l * st; d.y += dy / l * st;
@@ -135,10 +150,10 @@ function updateDrones(dt: number) {
   for (const k of [...drones.keys()]) if (!alive.has(k)) drones.delete(k);
 }
 const organs = (key: string) => S.body.filter(g => g.organ === key);
-function maxHp() { return (100 + L.growHp(totalGP()) + S.body.reduce((a, g) => a + (g.thick - 1) * 4 * L.HP_PER_THICK_STEP, 0)) * S.mods.hp * (1 + 0.1 * meta.hpLvl); }
+function maxHp() { return (100 + L.growHp(totalGP()) + S.body.reduce((a, g) => a + (g.thick - 1) * 4 * L.HP_PER_THICK_STEP, 0) + S.body.reduce((a, g) => a + (g.organ === 'zellw' ? 35 * TIERMULT[g.tier] : 0), 0)) * S.mods.hp * (1 + 0.1 * meta.hpLvl); }
 function armor() { let a = 0; for (const g of S.body) { if (g.organ === 'panzer') a += 2 * pw(g); if (g.organ === 'dorn') a += 1.5 * pw(g); if (g.typ === 1) a += 1.5; } a += 2 * mc('zyto'); return a; }
 function speedMul() {
-  let m = S.mods.speed; for (const g of organs('geissel')) m += 0.12 * pw(g);
+  let m = S.mods.speed; for (const g of organs('geissel')) m += 0.12 * pw(g); for (const g of organs('zilien')) m += 0.05 * TIERMULT[g.tier]; for (const g of organs('gasblase')) m += 0.08 * TIERMULT[g.tier]; for (const g of organs('zellw')) m -= 0.03; if (S.adrenal) m += 0.12;
   for (const g of S.body) { if (!g.bud) m += (g.len - 1) * 4 * L.SPEED_PER_LEN_STEP; m -= (g.thick - 1) * 0.16; if (g.typ === 2) m += 0.08; if (g.typ === 1) m -= 0.03; if (g.form === 1) m += 0.04; if (g.form === 3) m += 0.06; }
   return clamp(m, 0.6, 1.8) * L.growSpeed(totalGP());
 }
@@ -175,10 +190,25 @@ function mkEnemy(role: number, x: number, y: number, elite = false, boss = 0): E
   if (boss === 2) { r = 40; n = 9; kp = 90; bud = 50; hp = 3200 * gefF(); speed = 125; contact = 28 * gefF(); shoots = true; }
   const segs: Circ[] = []; for (let i = 0; i < n; i++) segs.push({ x: x - (i + 1) * r * 1.4, y, r: r * (boss ? 0.78 : 0.8) * (1 - i * 0.04) });
   return { id: nextEid++, role, elite, boss, x, y, vx: 0, vy: 0, ang: rnd(0, 6.28), segs, r, kp, hp, maxhp: hp, speed, contact, shoots, cdShot: rnd(1, 3), cdSpecial: rnd(3, 6), cdHit: 0, mcd: {}, gift: 0, giftDps: 0, blut: 0, blutDps: 0, stun: 0, flash: 0, wander: rnd(0, 6.28), color: boss ? 0xff4060 : ROLECOL[role], alert: false, dash: 0, dashAng: 0, bv: false,
-    bud, bud0: bud, mode: 'streifen', target: -2, retarget: rnd(0, 0.5), acc: 0, accT: 0.3, kx: 0, ky: 0, warn: 0, wind: 0, lunge: 0, lungeAng: 0, cdLunge: rnd(0, 2), fx: 0, fy: 0, hasF: false, diet: boss ? 1 : pickDiet(role, x, y) };
+    bud, bud0: bud, mode: 'streifen', target: -2, retarget: rnd(0, 0.5), acc: 0, accT: 0.3, kx: 0, ky: 0, warn: 0, wind: 0, lunge: 0, lungeAng: 0, cdLunge: rnd(0, 2), fx: 0, fy: 0, hasF: false, diet: boss ? 1 : pickDiet(role, x, y), st: { nass: 0, brennt: 0, brennD: 0, zer: 0, weak: 0, mark: 0, blind: 0 } };
 }
 const circles = (e: Enemy): Circ[] => [{ x: e.x, y: e.y, r: e.r }, ...e.segs];
+const fxAdd = (x: number, y: number, r: number, col: number, t = 0.3) => { if (fxs.length < 60) fxs.push({ x, y, r, t, t0: t, col }); };
+function applyStatus(e: Enemy, k: string, dur: number, pw = 0) {
+  const st = e.st;
+  if (k === 'strom') {
+    if (st.nass > 0) { st.nass = 0; e.stun = Math.max(e.stun, 1); hurtEnemy(e, 18); floatText(e.x, e.y - e.r - 20, 'Kurzschluss!', '#8ff'); const rr = 60 + 60 * mc('leit'); for (const o of enemies) if (o !== e && Math.hypot(o.x - e.x, o.y - e.y) < rr) o.stun = Math.max(o.stun, 0.5); fxAdd(e.x, e.y, rr, 0x80e0ff); }
+    else e.stun = Math.max(e.stun, dur || 0.35);
+    return;
+  }
+  if (k === 'brennt') {
+    if (st.nass > 0) { st.nass = 0; floatText(e.x, e.y - e.r - 20, 'Dampfexplosion!', '#fc8'); fxAdd(e.x, e.y, 80, 0xffd090); for (const o of enemies) if (Math.hypot(o.x - e.x, o.y - e.y) < 80) hurtEnemy(o, 22); return; }
+    st.brennt = Math.max(st.brennt, dur); st.brennD = Math.max(st.brennD, pw); return;
+  }
+  st[k] = Math.max(st[k] || 0, dur);
+}
 function hurtEnemy(e: Enemy, dmg: number, gift = 0, blut = 0, stun = 0, kx = 0, ky = 0) {
+  if (e.st.zer > 0) dmg *= 1.25; if (e.st.mark > 0) dmg *= 1.15;
   if (mc('crit') && Math.random() < 0.1 * mc('crit')) { dmg *= 2; floatText(e.x, e.y - e.r - 14, 'Volltreffer!', '#ff0'); }
   e.hp -= dmg; e.flash = 0.1; e.alert = true; e.acc += dmg; e.kx += kx; e.ky += ky;
   const dur = 1 + 0.25 * mc('kata');
@@ -221,10 +251,12 @@ function enemyShoot(e: Enemy, ang: number, dmg: number, color = 0xff7070) { proj
 // ---------- Spielerschaden ----------
 function hurtPlayer(d: number, fx?: number, fy?: number) {
   if (S.inv > 0 || S.state !== 'play') return;
+  const dodge = Math.min(0.35, organs('flimmer').reduce((a, g) => a + 0.12 * TIERMULT[g.tier], 0)); if (dodge > 0 && Math.random() < dodge) { floatText(S.x, S.y - 30, 'Ausgewichen', '#cfc'); return; }
+  if (organs('tinte').length && S.inkCd <= 0) { S.inkCd = 6; clouds.push({ x: S.x, y: S.y, t: 2.5 }); }
   if (mc('glyko') && S.glykoCd <= 0) { S.glykoCd = 10; floatText(S.x, S.y - 30, 'Geblockt', '#8ff'); return; }
   if (mc('narbe') && S.hitT < 1) d *= 0.7;
   d = Math.max(d * 0.25, d - armor()); S.hitT = 0; hurtFlash = 0.35; shakeReq = 80;
-  if (fx !== undefined && fy !== undefined) { const dx = S.x - fx, dy = S.y - fy, l = Math.hypot(dx, dy) || 1; S.vx += dx / l * 140 * Math.pow(0.7, mc('zyto')); S.vy += dy / l * 140 * Math.pow(0.7, mc('zyto')); }
+  if (fx !== undefined && fy !== undefined) { const dx = S.x - fx, dy = S.y - fy, l = Math.hypot(dx, dy) || 1; const kb = Math.pow(0.7, mc('zyto')) * (organs('gasblase').length ? 0.5 : 1); S.vx += dx / l * 140 * kb; S.vy += dy / l * 140 * kb; }
   if (S.shield > 0) { const a = Math.min(S.shield, d); S.shield -= a; d -= a; }
   S.hp -= d;
 }
@@ -239,14 +271,14 @@ function newRun() {
   meta.runs++; saveMeta(); startStage();
 }
 function startStage() {
-  enemies = []; projs = []; foods = []; S.stageDna = 0; S.bossAlive = false; S.bossSpawned = false; S.stageClear = false; S.inv = 1.5;
+  enemies = []; projs = []; foods = []; mines = []; clouds = []; fxs = []; S.zyste = 0; S.stageDna = 0; S.bossAlive = false; S.bossSpawned = false; S.stageClear = false; S.inv = 1.5;
   S.state = 'play'; $('menu').style.display = 'none'; $('panel').style.display = 'none';
   for (const st of stations) { st.used = false; st.offers = []; }
   say(`Stufe ${S.stufe} – ${isBossStage() ? 'Sammle DNA, dann kommt der Boss' : 'Sammle ' + goalDna() + ' DNA'}${S.stufe === 1 ? '. Der Ring zeigt Händler (gelb) und Werkstätten (grün)' : ''}`, S.stufe === 1 ? 6 : 3);
   for (let i = 0; i < L.enemyWant(S.stufe) * 0.8; i++) spawnEnemyNearPlayer(350, 1300);
 }
 function addDna(v: number) {
-  S.dna += v; S.eaten += v; S.stageDna += v; S.mutBar += v;
+  S.dna += v; S.eaten += v; S.stageDna += v; S.mutBar += v; for (const g of organs('verdau')) S.hp = Math.min(maxHp(), S.hp + 0.4 * TIERMULT[g.tier] * v);
   while (S.mutBar >= L.mutThreshold(S.mutN)) { S.mutBar -= L.mutThreshold(S.mutN); S.mutN++; S.pendMut++; say('Mutation bereit – beim Händler einlösen', 3); }
 }
 
@@ -493,6 +525,7 @@ function nearestEnemyCirc(x: number, y: number, range: number) {
 }
 function chooseTarget(e: Enemy, dp: number, pBud: number) {
   e.mode = 'streifen'; e.target = -2; e.hasF = false;
+  if (e.st.blind > 0 && !e.boss) return;
   if (e.boss) { e.mode = 'jagen'; e.target = -1; return; }
   const weak = e.bud < 0.6 * pBud; // du bist deutlich stärker: sie fürchten dich
   // Pflanzenfresser: friedlich, fliehen; nur große verteidigen sich, wenn du sie angreifst
@@ -547,8 +580,50 @@ function collideAll() {
     }
   }
 }
-function fireBolt(x: number, y: number, ang: number, dmg: number, color: number, gift = 0, blut = 0, spd = 420) {
-  projs.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.2 * (1 + 0.18 * mc('hals')), dmg, mine: true, gift, blut, r: 4, color });
+function fireBolt(x: number, y: number, ang: number, dmg: number, color: number, gift = 0, blut = 0, spd = 420, opts: Partial<Proj> = {}) {
+  projs.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1.2 * (1 + 0.18 * mc('hals')), dmg, mine: true, gift, blut, r: 4, color, ...opts });
+}
+const NEWK = new Set(['nadel', 'ziel', 'thermo', 'nerven', 'saeure', 'blitz', 'strahl', 'spore', 'schleim', 'elektro', 'leucht']);
+function shoot(g: Glied, cd: number, range: number, spd: number, dmg: number, color: number, opts: Partial<Proj>, n = 1, gift = 0, blut = 0) {
+  if (g.cd > 0) return; let ang: number;
+  if (S.tap) { if (!aim.down) return; ang = Math.atan2(aim.y - g.y, aim.x - g.x); }
+  else { const t = nearestEnemyCirc(g.x, g.y, range * (1 + 0.18 * mc('hals'))); if (!t) return; ang = L.leadAngle(g.x, g.y, t.c.x, t.c.y, t.e.vx, t.e.vy, spd); }
+  for (let i = 0; i < n; i++) fireBolt(g.x, g.y, ang + (n > 1 ? (i - (n - 1) / 2) * 0.25 : 0), dmg, color, gift, blut, spd, opts);
+  g.cd = cd;
+}
+function boomAt(x: number, y: number, r: number, dmg: number, st?: string) { fxAdd(x, y, r, 0xffa050); for (const o of enemies) if (Math.hypot(o.x - x, o.y - y) < r + o.r) { hurtEnemy(o, dmg); if (st) applyStatus(o, st, 3, 6); } }
+function runNew(g: Glied, key: string, p: number, dmgm: number, dt: number) {
+  const t3 = g.tier >= 3; const col = ORG[key].color;
+  const near = (r: number) => enemies.filter(e => circles(e).some(c => Math.hypot(c.x - g.x, c.y - g.y) < c.r + r));
+  if (key === 'nadel') shoot(g, 0.35, 420, 620, 9 * p * dmgm, col, { pierce: t3 ? 3 : 1, life: 0.9 }, 1, 0, t3 ? 3 * p : 0);
+  else if (key === 'ziel') shoot(g, 1.1, 480, 260, 22 * p * dmgm, col, { home: 4, life: 2.4 }, t3 ? 2 : 1);
+  else if (key === 'thermo') shoot(g, 2.0, 380, 300, 12 * p * dmgm, col, { boom: 45 * (t3 ? 1.5 : 1), st: 'brennt' });
+  else if (key === 'nerven') shoot(g, 1.0, 380, 420, 8 * p * dmgm, col, { st: 'weak' });
+  else if (key === 'saeure') {
+    if (g.cd > 0) return; const t = S.tap ? (aim.down ? nearestEnemyCirc(aim.x, aim.y, 120) : null) : nearestEnemyCirc(g.x, g.y, 110); if (!t) return;
+    const a = Math.atan2(t.c.y - g.y, t.c.x - g.x); let any = false;
+    for (const e of enemies) for (const c of circles(e)) { const dd = Math.hypot(c.x - g.x, c.y - g.y); if (dd < 110 + c.r && L.inCone(a, Math.atan2(c.y - g.y, c.x - g.x), 0.8 + Math.asin(Math.min(1, c.r / Math.max(dd, c.r))))) { hurtEnemy(e, 14 * p * dmgm); applyStatus(e, 'zer', 4); if (t3) for (const o of enemies) if (o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 60) applyStatus(o, 'zer', 3); any = true; break; } }
+    if (any) { fxAdd(g.x + Math.cos(a) * 55, g.y + Math.sin(a) * 55, 55, col); g.cd = 1.6; }
+  } else if (key === 'blitz') {
+    if (g.cd > 0) return; const t = nearestEnemyCirc(g.x, g.y, 260); if (!t) return;
+    let cur = { x: g.x, y: g.y }; let e: Enemy | null = t.e; const done: Enemy[] = []; const hops = t3 ? 6 : 4;
+    for (let h = 0; h < hops && e; h++) { hurtEnemy(e, 22 * p * dmgm); applyStatus(e, 'strom', 0.35); arcs.push({ x1: cur.x, y1: cur.y, x2: e.x, y2: e.y, t: 0.2 }); done.push(e); cur = { x: e.x, y: e.y }; const from = cur; e = null; let bd = 140; for (const o of enemies) if (!done.includes(o) && o.hp > 0) { const d = Math.hypot(o.x - from.x, o.y - from.y); if (d < bd) { bd = d; e = o; } } }
+    g.cd = 2.6;
+  } else if (key === 'strahl') {
+    const t = nearestEnemyCirc(g.x, g.y, 230); const bm = beams.get(g.id) ?? { tgt: -1, t: 0 };
+    if (!t || (S.tap && !aim.down)) { beams.delete(g.id); return; }
+    if (bm.tgt === t.e.id) bm.t += dt; else { bm.tgt = t.e.id; bm.t = 0; } beams.set(g.id, bm);
+    arcs.push({ x1: g.x, y1: g.y, x2: t.c.x, y2: t.c.y, t: 0.05 });
+    if (g.cd <= 0) { hurtEnemy(t.e, 18 * p * dmgm * Math.min(t3 ? 4 : 3, 1 + 0.6 * bm.t) * 0.15); g.cd = 0.15; }
+  } else if (key === 'spore') {
+    if (g.cd > 0) return; if (mines.filter(m => m.owner === g.id).length >= 5 || !near(520).length) return;
+    { const tt = nearestEnemyCirc(g.x, g.y, 520); const aa = tt ? Math.atan2(tt.c.y - g.y, tt.c.x - g.x) : 0; const dd = tt ? Math.min(90, tt.d + 10) : 40; mines.push({ x: g.x + Math.cos(aa) * dd, y: g.y + Math.sin(aa) * dd, t: 12, owner: g.id, p: p * dmgm }); } g.cd = 3.2;
+  } else if (key === 'schleim') { if (g.cd > 0) return; for (const e of near(60 + gR(g))) applyStatus(e, 'nass', 5); g.cd = 0.5; }
+  else if (key === 'leucht') { if (g.cd > 0) return; for (const e of near(160)) applyStatus(e, 'mark', 1.5); g.cd = 0.5; }
+  else if (key === 'elektro') {
+    if (g.cd > 0) return; const hit = near(85); if (!hit.length) return;
+    for (const e of hit) { hurtEnemy(e, 18 * p * dmgm); applyStatus(e, 'strom', 0.35); } fxAdd(g.x, g.y, 85, 0xffff80); g.cd = 2.8;
+  }
 }
 function sim(dt: number, scene: Phaser.Scene) {
   S.time += dt; S.hitT += dt; S.grace -= dt; for (const rg of rings) rg.t -= dt; rings = rings.filter(rg => rg.t > 0); if (S.inv > 0) S.inv -= dt; if (S.strike > 0) S.strike -= dt; if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').textContent = ''; }
@@ -558,9 +633,9 @@ function sim(dt: number, scene: Phaser.Scene) {
   if (boosting) { sp *= 1.5 + 0.15 * TIERMULT[jets[0].tier]; S.energy -= boostCost() * dt; } else S.energy = Math.min(100, S.energy + 15 * (1 + 0.3 * mc('mito')) * dt);
   let tx = dx * sp, ty = dy * sp;
   if (S.tap && S.strike > 0 && aim.down) { const a = Math.atan2(aim.y - S.y, aim.x - S.x); tx = Math.cos(a) * sp * 1.5; ty = Math.sin(a) * sp * 1.5; }
-  S.vx += (tx - S.vx) * Math.min(1, dt * 6); S.vy += (ty - S.vy) * Math.min(1, dt * 6);
+  const acc = 1 + 0.35 * organs('zilien').length; S.vx += (tx - S.vx) * Math.min(1, dt * 6 * acc); S.vy += (ty - S.vy) * Math.min(1, dt * 6 * acc);
   S.x += S.vx * dt; S.y += S.vy * dt;
-  const sp2 = Math.hypot(S.vx, S.vy); if (sp2 > 12) S.ang += wrap(Math.atan2(S.vy, S.vx) - S.ang) * Math.min(1, dt * 10 * (1 + 0.1 * S.body.filter(b => b.form === 3).length));
+  const sp2 = Math.hypot(S.vx, S.vy); if (sp2 > 12) S.ang += wrap(Math.atan2(S.vy, S.vx) - S.ang) * Math.min(1, dt * 10 * (1 + 0.1 * S.body.filter(b => b.form === 3).length + 0.35 * organs('zilien').length));
   const dd = Math.hypot(S.x, S.y); if (dd > WORLD_R) { S.x *= WORLD_R / dd; S.y *= WORLD_R / dd; }
   const hr = gR(S.body[0]);
   for (const o of obstacles) { const d = Math.hypot(S.x - o.x, S.y - o.y); if (d < o.r + hr) { S.x = o.x + (S.x - o.x) / d * (o.r + hr); S.y = o.y + (S.y - o.y) / d * (o.r + hr); } }
@@ -591,6 +666,8 @@ function sim(dt: number, scene: Phaser.Scene) {
       if (key === 'strom') { const t = tgt!; if (Math.hypot(t.c.x - g.x, t.c.y - g.y) - t.c.r > 190 && !S.tap) continue; hurtEnemy(t.e, 14 * p * dmgm, 0, 0, 0.35 + 0.15 * mc('leit')); floatText(t.c.x, t.c.y, '⚡', '#8cf'); arcs.push({ x1: g.x, y1: g.y, x2: t.c.x, y2: t.c.y, t: 0.15 }); }
       else { fire(g.x, g.y, ang!, 1); for (let i = 0; i < S.copies; i++) if (copyPos[i]) fire(copyPos[i].x, copyPos[i].y, ang!, 0.5 + 0.2 * mc('kern')); }
       g.cd = ({ spuck: 0.6, salve: 1.4, gift: 0.9, strom: 1.2 } as Record<string, number>)[key];
+    } else if (NEWK.has(key)) {
+      runNew(g, key, p, dmgm, dt);
     } else if (key === 'dorn') {
       const reach = gR(g) + reachOf(g); const cone = false;
       for (const e of enemies) {
@@ -619,11 +696,21 @@ function sim(dt: number, scene: Phaser.Scene) {
     const base = 0.5 * 24 * dmgMul() * pw(melee[0]);
     for (const e of enemies) { const cd = e.mcd[-i - 1] || 0; if (cd > 0) { e.mcd[-i - 1] = cd - dt; continue; } for (const c of circles(e)) if (Math.hypot(c.x - copyPos[i].x, c.y - copyPos[i].y) < c.r + 8) { hurtEnemy(e, base); e.mcd[-i - 1] = 0.5; break; } }
   }
+  // Minen, Tinte, Effekte
+  for (const m of mines) { m.t -= dt; for (const e of enemies) if (Math.hypot(e.x - m.x, e.y - m.y) < 55 + e.r) { e.gift = Math.max(e.gift, 1.2); e.giftDps = Math.max(e.giftDps, 4 * m.p); } }
+  mines = mines.filter(m => m.t > 0);
+  for (const c of clouds) { c.t -= dt; for (const e of enemies) if (Math.hypot(e.x - c.x, e.y - c.y) < 50 + e.r) e.st.blind = Math.max(e.st.blind, 1.5); }
+  clouds = clouds.filter(c => c.t > 0); for (const f of fxs) f.t -= dt; fxs = fxs.filter(f => f.t > 0); S.inkCd -= dt;
+  S.adrenal = organs('adrenal').length > 0 && S.hp < 0.4 * maxHp();
+  for (const g of organs('chloro')) addDna(0.8 * TIERMULT[g.tier] * (1 + 0.1 * (S.stufe - 1)) * (g.tier >= 3 && zoneAt(S.x, S.y) === ZONES[0] ? 2 : 1) * dt);
   // Geschosse
-  for (const q of projs) { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
+  for (const q of projs) {
+    if (q.home && q.mine) { let be: Enemy | null = null, bd = 420; for (const e of enemies) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < bd) { bd = d; be = e; } } if (be) { const sp = Math.hypot(q.vx, q.vy); const cur = Math.atan2(q.vy, q.vx); const want = Math.atan2(be.y - q.y, be.x - q.x); const na = cur + clamp(wrap(want - cur), -q.home * dt, q.home * dt); q.vx = Math.cos(na) * sp; q.vy = Math.sin(na) * sp; } }
+    q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
+  }
   for (const q of projs) {
     if (q.life <= 0) continue;
-    if (q.mine) { for (const e of enemies) { let hit = false; for (const c of circles(e)) if (Math.hypot(c.x - q.x, c.y - q.y) < c.r + q.r) { hit = true; break; } if (hit) { hurtEnemy(e, q.dmg, q.gift, q.blut); q.life = 0; break; } } }
+    if (q.mine) { for (const e of enemies) { let hit = false; for (const c of circles(e)) if (Math.hypot(c.x - q.x, c.y - q.y) < c.r + q.r) { hit = true; break; } if (hit && !(q.hits && q.hits.includes(e.id))) { hurtEnemy(e, q.dmg, q.gift, q.blut); if (q.st) applyStatus(e, q.st, q.st === 'brennt' ? 3 : 4, 6); if (q.boom) boomAt(q.x, q.y, q.boom, q.dmg * 0.8, q.st); if (q.pierce && q.pierce > 0) { q.pierce--; (q.hits ||= []).push(e.id); } else q.life = 0; break; } } }
     else { for (const g of S.body) if (Math.hypot(g.x - q.x, g.y - q.y) < gR(g) + q.r) { hurtPlayer(q.dmg); q.life = 0; break; } }
   }
   projs = projs.filter(q => q.life > 0); for (const a of arcs) a.t -= dt; arcs = arcs.filter(a => a.t > 0);
@@ -637,7 +724,9 @@ function sim(dt: number, scene: Phaser.Scene) {
     if (e.hp <= 0) continue;
     const dxp = S.x - e.x, dyp = S.y - e.y, dp = Math.hypot(dxp, dyp) || 1;
     e.retarget -= dt; if (e.retarget <= 0) { e.retarget = 0.5; chooseTarget(e, dp, pBud); }
-    let tvx = 0, tvy = 0; const slow = e.stun > 0 ? 0 : 1; if (e.stun > 0) e.stun -= dt;
+    for (const k in e.st) if (k !== 'brennD' && e.st[k] > 0) e.st[k] -= dt;
+    if (e.st.brennt > 0) { e.hp -= e.st.brennD * dt; if (e.st.brennt <= 0) e.st.brennD = 0; }
+    let tvx = 0, tvy = 0; const slow = e.stun > 0 ? 0 : (e.st.nass > 0 ? 0.6 : 1) * (e.st.weak > 0 ? 0.8 : 1); if (e.stun > 0) e.stun -= dt;
     const tgtE = e.target >= 0 ? enemies.find(o => o.id === e.target && o.hp > 0) : undefined;
     if (e.target >= 0 && !tgtE) { e.mode = 'streifen'; e.target = -2; }
     if (e.mode === 'fliehen') {
@@ -676,7 +765,7 @@ function sim(dt: number, scene: Phaser.Scene) {
           let hit = false; for (const c of circles(e)) { for (const c2 of circles(tgtE)) if (Math.hypot(c.x - c2.x, c.y - c2.y) < c.r + c2.r + 4) { hit = true; break; } if (hit) break; }
           if (hit) { const dm = e.contact * 0.5; tgtE.hp -= dm; tgtE.flash = 0.1; tgtE.alert = true; tgtE.acc += dm; if (tgtE.hp <= 0 && !tgtE.killer) tgtE.killer = e; e.cdHit = 0.5; }
         } else if (S.grace <= 0 && (e.diet !== 0 || (e.alert && e.mode === 'jagen'))) {
-          for (const g of S.body) { let hit = false; for (const c of circles(e)) if (Math.hypot(c.x - g.x, c.y - g.y) < c.r + gR(g) * 0.9 + 6) { hit = true; break; } if (hit) { hurtPlayer(e.contact * 0.5, e.x, e.y); e.cdHit = 0.5; S.grace = 0.15; break; } }
+          for (const g of S.body) { let hit = false; for (const c of circles(e)) if (Math.hypot(c.x - g.x, c.y - g.y) < c.r + gR(g) * 0.9 + 6) { hit = true; break; } if (hit) { hurtPlayer(e.contact * 0.5 * (e.st.nass > 0 ? 0.85 : 1) * (e.st.weak > 0 ? 0.7 : 1), e.x, e.y); e.cdHit = 0.5; S.grace = 0.15; break; } }
         }
       }
     }
@@ -713,6 +802,7 @@ function sim(dt: number, scene: Phaser.Scene) {
   if (isBossStage() && S.bossSpawned && !S.bossAlive && !S.stageClear) { S.stageClear = true; stageDone(); return; }
   if (S.openMut) { S.openMut = false; mutMenu(); return; }
   // Tod
+  if (S.hp <= 0 && organs('notzyste').length && S.zyste < (organs('notzyste')[0].tier >= 3 ? 2 : 1)) { S.zyste++; S.hp = maxHp() * 0.35; S.inv = 2; for (const e of enemies) { const dd = Math.hypot(e.x - S.x, e.y - S.y) || 1; if (dd < 260) { e.kx += (e.x - S.x) / dd * 500; e.ky += (e.y - S.y) / dd * 500; } } fxAdd(S.x, S.y, 260, 0xffffff, 0.5); say('Notzyste!', 2); }
   if (S.hp <= 0) {
     if (S.respawns > 0) { S.respawns--; S.hp = maxHp() * 0.6; S.inv = 2.5; enemies = enemies.filter(e => Math.hypot(e.x - S.x, e.y - S.y) > 500); say('Respawn! Noch ' + S.respawns + ' übrig', 2.5); }
     else endRun(false);
@@ -810,7 +900,7 @@ class Main extends Phaser.Scene {
         else if (b.form === 1) g.fillEllipse(b.x, b.y, r * 2.5, r * 1.6); else if (b.form === 2) { const a = b.ang + (b.parent < 0 ? Math.PI : 0); g.fillTriangle(b.x + Math.cos(a) * r * 1.5, b.y + Math.sin(a) * r * 1.5, b.x + Math.cos(a + 2.4) * r, b.y + Math.sin(a + 2.4) * r, b.x + Math.cos(a - 2.4) * r, b.y + Math.sin(a - 2.4) * r); } else g.fillCircle(b.x, b.y, r);
         if (b.organ) { const d = ORG[b.organ]; const fa = b.ang; const t = S.time;
           if (b.organ === 'dorn') { g.fillStyle(d.color, 1); for (let k = -1; k <= 1; k++) { const a = fa + k * 0.7; g.fillTriangle(b.x + Math.cos(a - 0.2) * r, b.y + Math.sin(a - 0.2) * r, b.x + Math.cos(a + 0.2) * r, b.y + Math.sin(a + 0.2) * r, b.x + Math.cos(a) * (r + reachOf(b)), b.y + Math.sin(a) * (r + reachOf(b))); } }
-          else if (DRONE_KEYS.includes(b.organ)) { g.lineStyle(1, d.color, 0.35); g.strokeCircle(b.x, b.y, b.organ === 'sichel' ? r + 55 + 10 * b.tier : r + 22); const ds = drones.get(b.id); if (ds) ds.forEach((dr, di) => { if (S.state === 'editor') { const o = droneOrbit(b, dr, di, ds.length, t); dr.x = o.x; dr.y = o.y; } g.lineStyle(1, d.color, 0.3); g.lineBetween(b.x, b.y, dr.x, dr.y); g.fillStyle(d.color, 1); g.fillCircle(dr.x, dr.y, 6); g.lineStyle(1.5, 0xffffff, 0.95); g.strokeCircle(dr.x, dr.y, 6); if (b.organ !== 'sichel') { const aa = Math.atan2(dr.y - b.y, dr.x - b.x); g.fillStyle(0xffffff, 1); g.fillTriangle(dr.x + Math.cos(aa) * 10, dr.y + Math.sin(aa) * 10, dr.x + Math.cos(aa + 2.2) * 5, dr.y + Math.sin(aa + 2.2) * 5, dr.x + Math.cos(aa - 2.2) * 5, dr.y + Math.sin(aa - 2.2) * 5); } }); }
+          else if (DRONE_KEYS.includes(b.organ)) { g.lineStyle(1, d.color, 0.35); { const ds0 = drones.get(b.id); if (ds0 && ds0[0]) g.strokeCircle(b.x, b.y, Math.hypot(ds0[0].x - b.x, ds0[0].y - b.y)); } const ds = drones.get(b.id); if (ds) ds.forEach((dr, di) => { if (S.state === 'editor') { const o = droneOrbit(b, dr, di, ds.length, t); dr.x = o.x; dr.y = o.y; } g.lineStyle(1, d.color, 0.3); g.lineBetween(b.x, b.y, dr.x, dr.y); g.fillStyle(d.color, 1); g.fillCircle(dr.x, dr.y, 6); g.lineStyle(1.5, 0xffffff, 0.95); g.strokeCircle(dr.x, dr.y, 6); if (!SPIN.has(b.organ!)) { const aa = Math.atan2(dr.y - b.y, dr.x - b.x); g.fillStyle(0xffffff, 1); g.fillTriangle(dr.x + Math.cos(aa) * 10, dr.y + Math.sin(aa) * 10, dr.x + Math.cos(aa + 2.2) * 5, dr.y + Math.sin(aa + 2.2) * 5, dr.x + Math.cos(aa - 2.2) * 5, dr.y + Math.sin(aa - 2.2) * 5); } }); }
           g.fillStyle(d.color, 1); g.fillCircle(b.x, b.y, r * 0.5); g.lineStyle(1.5, 0xffffff, 0.9); g.strokeCircle(b.x, b.y, r * 0.5); for (let k = 0; k < b.tier; k++) { g.fillStyle(0xffffff, 1); g.fillCircle(b.x - 4 + k * 4, b.y + r * 0.9 + 3, 1.5); } }
         if (S.state === 'editor' && !b.organ) { g.lineStyle(1.5, 0xffffff, 0.55); g.strokeCircle(b.x, b.y, Math.max(3, r * 0.4)); g.lineBetween(b.x - r * 0.25, b.y, b.x + r * 0.25, b.y); g.lineBetween(b.x, b.y - r * 0.25, b.x, b.y + r * 0.25); }
         if (b.bud) { g.lineStyle(1.5, 0xffe080, 0.9); g.strokeCircle(b.x, b.y, r + 1); }
@@ -820,6 +910,9 @@ class Main extends Phaser.Scene {
       if (S.tap && aim.down) { g.lineStyle(2, 0xffee55, 0.9); g.strokeCircle(aim.x, aim.y, 12); }
     }
     for (let i = 0; i < 40; i++) { const t = this.labels[i]; if (t) t.setVisible(false); }
+    for (const f of fxs) { g.lineStyle(3, f.col, Math.max(0, f.t / f.t0)); g.strokeCircle(f.x, f.y, f.r * (1 - 0.3 * f.t / f.t0)); }
+    for (const m of mines) { g.fillStyle(0xa0c060, 0.25); g.fillCircle(m.x, m.y, 55); g.fillStyle(0xc0e070, 1); g.fillCircle(m.x, m.y, 5); }
+    for (const c of clouds) { g.fillStyle(0x202040, 0.45); g.fillCircle(c.x, c.y, 50); }
     for (const rg of rings) { const k = 1 - rg.t / 0.35; g.lineStyle(3, 0xffffff, rg.t / 0.35); g.strokeCircle(rg.x, rg.y, rg.r + k * 40); }
     texts.forEach((t, i) => { let l = this.labels[i]; if (!l) { l = this.add.text(0, 0, '', { fontSize: '14px', color: '#fff', stroke: '#000', strokeThickness: 3 }); this.labels[i] = l; } if (i >= 40 || !t.s) return; l.setVisible(true).setText(t.s).setColor(t.color).setPosition(t.x - 20, t.y - 20 - (1 - t.t) * 30); });
   }

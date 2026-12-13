@@ -1,5 +1,5 @@
 export type Cat = 'nah' | 'fern' | 'zust' | 'def' | 'move' | 'spez';
-export interface OrganDef { key: string; name: string; cat: Cat; tags: Cat[]; color: number; price: number; desc: string; epic?: boolean }
+export interface OrganDef { key: string; name: string; cat: Cat; tags: Cat[]; color: number; price: number; desc: string; epic?: boolean; rar?: 'c' | 's' | 'e' }
 export const ORGANS: OrganDef[] = [
   { key: 'stachel', name: 'Stachel', cat: 'nah', tags: ['nah'], color: 0xffa040, price: 40, desc: 'Schickt Stachelzellen los (1 pro Stufe), die Gegner in etwa einem Drittel der Fernreichweite rammen. Stufe III: Blutung.' },
   { key: 'sichel', name: 'Sichel', cat: 'nah', tags: ['nah'], color: 0xffd060, price: 55, desc: 'Wirbelzellen (1 pro Stufe) kreisen weit um dich und treffen alles, was sie berühren.' },
@@ -16,10 +16,37 @@ export const ORGANS: OrganDef[] = [
   { key: 'jet', name: 'Rückstoßdüse', cat: 'move', tags: ['move'], color: 0xffffff, price: 55, desc: 'Ermöglicht den Boost (Leertaste oder Knopf), mit mehr Stufen stärker und billiger.' },
   { key: 'magnet', name: 'Magnetorgan', cat: 'spez', tags: ['spez'], color: 0xff60ff, price: 45, desc: 'Zieht Nahrung heran.' },
   { key: 'lippe', name: 'Fresslippe', cat: 'spez', tags: ['spez'], color: 0xffc0a0, price: 50, desc: 'Größeres Maul und +10 % DNA.' },
+  { key: 'kiefer', name: 'Beißkiefer', cat: 'nah', tags: ['nah'], color: 0xff9060, price: 45, desc: 'Kieferzellen beißen kräftig, langsam, und heilen dich zu 30 % des Schadens. Stufe III: Blutung.' },
+  { key: 'peitsche', name: 'Peitschenfaden', cat: 'nah', tags: ['nah'], color: 0xd0a0ff, price: 50, desc: 'Fadenzellen schwingen weit um dich, stärker je weiter das Glied vom Kopf sitzt.', rar: 'c' },
+  { key: 'ramm', name: 'Rammsporn', cat: 'nah', tags: ['nah', 'move'], color: 0xffc080, price: 70, desc: 'Sporenzellen rammen, Schaden wächst mit deinem Tempo, starker Rückstoß.', rar: 's' },
+  { key: 'saug', name: 'Saugnapf', cat: 'nah', tags: ['nah', 'zust'], color: 0xff80a0, price: 70, desc: 'Saugzellen heften sich an, machen nass und heilen dich zu 50 % des Schadens.', rar: 's' },
+  { key: 'zange', name: 'Zangenarm', cat: 'nah', tags: ['nah', 'zust'], color: 0xe0e090, price: 75, desc: 'Zangenzellen packen: Gegner ist 1 s betäubt, dann kräftiger Treffer.', rar: 's' },
+  { key: 'stoss', name: 'Stoßzahn', cat: 'nah', tags: ['nah'], color: 0xf0f0e0, price: 75, desc: 'Selten, sehr harter Stoß mit riesigem Rückstoß. Stufe III: betäubt.', rar: 's' },
+  { key: 'nadel', name: 'Nadelschuss', cat: 'fern', tags: ['fern'], color: 0xc0ffff, price: 50, desc: 'Schnelle, durchdringende Nadeln. Stufe III: durchdringt 3 und blutet.', rar: 'c' },
+  { key: 'saeure', name: 'Säurespritzer', cat: 'fern', tags: ['fern', 'zust'], color: 0xc0ff40, price: 65, desc: 'Kurzer Kegel, der Gegner zerfrisst: sie erleiden 25 % mehr Schaden.', rar: 's' },
+  { key: 'thermo', name: 'Thermodrüse', cat: 'fern', tags: ['fern', 'zust'], color: 0xff7030, price: 70, desc: 'Explodierendes Geschoss, setzt Gegner in Brand. Auf Nassen: Dampfexplosion.', rar: 's' },
+  { key: 'ziel', name: 'Zielknospe', cat: 'fern', tags: ['fern'], color: 0x90ffa0, price: 70, desc: 'Langsame, lenkende Knospe, die Gegner verfolgt. Stufe III: zwei.', rar: 's' },
+  { key: 'blitz', name: 'Blitzkette', cat: 'fern', tags: ['fern', 'zust'], color: 0x60d0ff, price: 120, desc: 'Blitz springt von Gegner zu Gegner. Episch.', rar: 'e' },
+  { key: 'strahl', name: 'Lichtstrahl', cat: 'fern', tags: ['fern'], color: 0xfff080, price: 130, desc: 'Dauerstrahl, Schaden steigt, solange er auf dem Ziel bleibt. Episch.', rar: 'e' },
+  { key: 'spore', name: 'Sporenwerfer', cat: 'zust', tags: ['zust', 'fern'], color: 0xa0c060, price: 70, desc: 'Legt Giftminen (höchstens 5), die 12 s halten.', rar: 's' },
+  { key: 'phagen', name: 'Phagenschwarm', cat: 'zust', tags: ['zust', 'nah'], color: 0x80ff80, price: 120, desc: 'Drei kleine Viren kreisen eng um dich (Stufe III: fünf, Gift). Episch.', rar: 'e' },
+  { key: 'schleim', name: 'Schleimhülle', cat: 'zust', tags: ['zust', 'def'], color: 0x80b0ff, price: 50, desc: 'Macht Gegner in der Nähe nass: langsamer und schwächer. Mit Strom: Kurzschluss.', rar: 'c' },
+  { key: 'elektro', name: 'Elektroorgan', cat: 'zust', tags: ['zust'], color: 0xffff60, price: 75, desc: 'Entlädt alle 2,8 s einen Impuls im Umkreis. Auf Nassen: Kurzschluss.', rar: 's' },
+  { key: 'nerven', name: 'Nervengift', cat: 'zust', tags: ['zust', 'fern'], color: 0xd090ff, price: 65, desc: 'Geschosse schwächen: Ziel macht 30 % weniger Schaden und ist langsamer.', rar: 's' },
+  { key: 'leucht', name: 'Leuchtköder', cat: 'zust', tags: ['zust'], color: 0xffe0a0, price: 65, desc: 'Markiert Gegner im Umkreis: sie erleiden 15 % mehr Schaden.', rar: 's' },
+  { key: 'zellw', name: 'Zellwasser', cat: 'def', tags: ['def'], color: 0x70c0ff, price: 45, desc: '+35 maximale LP, minimal langsamer.', rar: 'c' },
+  { key: 'flimmer', name: 'Flimmerhaut', cat: 'def', tags: ['def', 'move'], color: 0xb0ffd0, price: 70, desc: '12 % Chance, einem Treffer auszuweichen (höchstens 35 %).', rar: 's' },
+  { key: 'adrenal', name: 'Adrenalindrüse', cat: 'def', tags: ['def'], color: 0xff5050, price: 70, desc: 'Unter 40 % LP: +30 % Schaden und +12 % Tempo.', rar: 's' },
+  { key: 'notzyste', name: 'Notzyste', cat: 'def', tags: ['def'], color: 0xf0f0ff, price: 110, desc: 'Rettet dich einmal je Stufe mit 35 % LP, danach 2 s unverwundbar. Episch.', rar: 'e' },
+  { key: 'tinte', name: 'Tintenwolke', cat: 'def', tags: ['def', 'move'], color: 0x303050, price: 70, desc: 'Bei Treffern (alle 6 s) eine Tintenwolke, die Gegner blendet.', rar: 's' },
+  { key: 'zilien', name: 'Zilienkranz', cat: 'move', tags: ['move'], color: 0xe0ffa0, price: 45, desc: 'Schnellere Beschleunigung und Drehung, etwas mehr Tempo.', rar: 'c' },
+  { key: 'gasblase', name: 'Gasblase', cat: 'move', tags: ['move', 'def'], color: 0xd0f0ff, price: 45, desc: '+8 % Tempo, halber Rückstoß.', rar: 'c' },
+  { key: 'verdau', name: 'Verdauungsdrüse', cat: 'spez', tags: ['spez'], color: 0xc0a060, price: 45, desc: 'Heilt dich mit jeder gefressenen DNA.', rar: 'c' },
+  { key: 'chloro', name: 'Chloroplasten-Blatt', cat: 'spez', tags: ['spez'], color: 0x40e060, price: 110, desc: 'Erzeugt dauerhaft DNA aus Licht. Episch.', rar: 'e' },
 ];
 export type Rar = 'c' | 's' | 'e';
 const RAR_MAP: Record<string, Rar> = { strom: 's', jet: 's' };
-export const rarOf = (key: string): Rar => RAR_MAP[key] ?? 'c';
+export const rarOf = (key: string): Rar => RAR_MAP[key] ?? ORGANS.find(o => o.key === key)?.rar ?? 'c';
 export const RAR_NAME: Record<Rar, string> = { c: 'gewöhnlich', s: 'selten', e: 'episch' };
 export const RAR_COL: Record<Rar, string> = { c: '#aab', s: '#6af', e: '#c8f' };
 export const ORG = Object.fromEntries(ORGANS.map(o => [o.key, o])) as Record<string, OrganDef>;
