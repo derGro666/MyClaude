@@ -22,7 +22,7 @@ interface Glied { len: number; thick: number; bud: boolean; id: number; parent: 
 interface Circ { x: number; y: number; r: number }
 interface Enemy { id: number; role: number; elite: boolean; boss: number; x: number; y: number; vx: number; vy: number; ang: number; segs: Circ[]; r: number; kp: number; hp: number; maxhp: number; speed: number; contact: number; shoots: boolean; cdShot: number; cdSpecial: number; cdHit: number; mcd: Record<number, number>; gift: number; giftDps: number; blut: number; blutDps: number; stun: number; flash: number; wander: number; color: number; alert: boolean; dash: number; dashAng: number; bv: boolean; bud: number; bud0: number; mode: string; target: number; retarget: number; acc: number; accT: number; kx: number; ky: number; warn: number; wind: number; lunge: number; lungeAng: number; cdLunge: number; fx: number; fy: number; hasF: boolean; diet: number; killer?: Enemy }
 interface Proj { x: number; y: number; vx: number; vy: number; life: number; dmg: number; mine: boolean; gift: number; blut: number; r: number; color: number }
-interface Food { x: number; y: number; t: number; v: number; r: number }
+interface Food { x: number; y: number; t: number; v: number; r: number; a?: number }
 const ROLES = ['Beute', 'Ebenbürtig', 'Jäger', 'Titan'];
 const ROLEF = L.ROLE_FACTOR;
 const ROLECOL = [0x8fd88f, 0xe0905a, 0xe0506a, 0xa860e8];
@@ -150,8 +150,8 @@ function killEnemy(e: Enemy, by?: Enemy) {
   if (e.boss) { S.bosses++; S.bossAlive = false; say(e.boss === 1 ? 'Riesenamöbe besiegt!' : 'Tiefsee-Jäger besiegt!', 3); }
   if (e.elite) floatText(e.x, e.y, 'Elite!', '#ff0');
 }
-function spawnEnemyNearPlayer() {
-  const a = rnd(0, 6.28), d = rnd(650, 950); const x = S.x + Math.cos(a) * d, y = S.y + Math.sin(a) * d;
+function spawnEnemyNearPlayer(dmin = 650, dmax = 950) {
+  const a = rnd(0, 6.28), d = rnd(dmin, dmax); const x = S.x + Math.cos(a) * d, y = S.y + Math.sin(a) * d;
   if (Math.hypot(x, y) > WORLD_R - 80) return;
   for (const st of stations) if (Math.hypot(x - st.x, y - st.y) < STATION_R + 150) return;
   const z = ZONES.indexOf(zoneAt(x, y)); const w = [[55, 35, 10, 0], [35, 40, 20, 5], [20, 30, 35, 15]][z];
@@ -190,7 +190,7 @@ function startStage() {
   S.state = 'play'; $('menu').style.display = 'none'; $('panel').style.display = 'none';
   for (const st of stations) { st.used = false; st.offers = []; }
   say(`Stufe ${S.stufe} – ${isBossStage() ? 'Sammle DNA, dann kommt der Boss' : 'Sammle ' + goalDna() + ' DNA'}${S.stufe === 1 ? '. Der Ring zeigt Händler (gelb) und Werkstätten (grün)' : ''}`, S.stufe === 1 ? 6 : 3);
-  for (let i = 0; i < 5; i++) spawnEnemyNearPlayer();
+  for (let i = 0; i < L.enemyWant(S.stufe) * 0.8; i++) spawnEnemyNearPlayer(350, 1300);
 }
 function addDna(v: number) {
   S.dna += v; S.eaten += v; S.stageDna += v; S.mutBar += v;
@@ -616,11 +616,19 @@ function sim(dt: number, scene: Phaser.Scene) {
   const mr = mouthR(); const mg = organs('magnet').reduce((a, g) => a + 70 * pw(g), 0); const head = S.body[0]; const ml = MAULS.find(m => m.key === S.maul)!;
   for (const f of foods) {
     const d = Math.hypot(f.x - head.x, f.y - head.y);
-    const edible = f.t === 3 || (f.t === 2 ? ml.meat : ml.plant) > 0; if (!edible) continue;
+    const isMeat = f.t === 2 || f.t === 4; const edible = f.t === 3 || (isMeat ? ml.meat : ml.plant) > 0; if (!edible) continue;
     if (mg > 0 && d < mg + 40) { f.x += (head.x - f.x) / d * 160 * dt; f.y += (head.y - f.y) / d * 160 * dt; }
     if (d < mr + f.r && f.t === 3) { f.v = 0; S.pendMut++; S.openMut = true; say('Genkapsel!', 2); }
-    else if (d < mr + f.r) { const v = f.v * (f.t === 2 ? ml.meat : ml.plant) * dnaMul(); addDna(v); f.v = 0; if (v >= 3) floatText(f.x, f.y, '+' + Math.round(v), '#cf8'); }
+    else if (d < mr + f.r) { const v = f.v * (isMeat ? ml.meat : ml.plant) * dnaMul(); addDna(v); f.v = 0; if (v >= 3) floatText(f.x, f.y, '+' + Math.round(v), '#cf8'); }
   }
+  let mobs = 0;
+  for (const f of foods) if (f.t === 4 && f.v > 0) {
+    mobs++; f.a = (f.a ?? rnd(0, 6.28)) + rnd(-1, 1) * dt * 3; const dpl = Math.hypot(f.x - S.x, f.y - S.y) || 1;
+    let vx = Math.cos(f.a) * 45, vy = Math.sin(f.a) * 45;
+    if (dpl < 220) { vx = (f.x - S.x) / dpl * 140; vy = (f.y - S.y) / dpl * 140; }
+    f.x += vx * dt; f.y += vy * dt; const dd = Math.hypot(f.x, f.y); if (dd > WORLD_R - 20) { f.x *= (WORLD_R - 20) / dd; f.y *= (WORLD_R - 20) / dd; f.a += 3; }
+  }
+  if (ml.meat > 0) for (let k = 0; k < 4 && mobs < 45; k++, mobs++) { const a = rnd(0, 6.28), d = rnd(250, 1400); const mx = S.x + Math.cos(a) * d, my = S.y + Math.sin(a) * d; if (Math.hypot(mx, my) < WORLD_R - 30) foods.push({ x: mx, y: my, t: 4, v: 5, r: 7, a: rnd(0, 6.28) }); }
   foods = foods.filter(f => f.v > 0 && Math.hypot(f.x - S.x, f.y - S.y) < 2100);
   let plank = 0, alg = 0; for (const f of foods) { if (f.t === 0) plank++; else if (f.t === 1) alg++; }
   for (let tries = 0; tries < (plank < 200 ? 60 : 3) && plank < 520; tries++) { const a = rnd(0, 6.28), d = Math.sqrt(rnd(150 * 150, 1500 * 1500)); const cx = S.x + Math.cos(a) * d, cy = S.y + Math.sin(a) * d; if (Math.hypot(cx, cy) > WORLD_R) continue; for (let i = 0; i < 12; i++) foods.push({ x: cx + rnd(-60, 60), y: cy + rnd(-60, 60), t: 0, v: 1, r: 3 }); plank += 12; }
@@ -705,7 +713,7 @@ class Main extends Phaser.Scene {
     g.lineStyle(6, 0x66aacc, 0.5); g.strokeCircle(0, 0, WORLD_R); g.lineStyle(2, 0xffffff, 0.06); g.strokeCircle(0, 0, ZONES[0].r); g.strokeCircle(0, 0, ZONES[1].r);
     const ed = S.state === 'editor';
     if (!ed) for (const o of obstacles) { if (o.x + o.r < v.x || o.x - o.r > v.right || o.y + o.r < v.y || o.y - o.r > v.bottom) continue; g.fillStyle(0x1c5a3a, 1); g.fillCircle(o.x, o.y, o.r); g.fillStyle(0x2a8a50, 1); g.fillCircle(o.x - o.r * 0.2, o.y - o.r * 0.2, o.r * 0.6); }
-    for (const f of ed ? [] : foods) { if (f.x < v.x || f.x > v.right || f.y < v.y || f.y > v.bottom) continue; g.fillStyle(f.t === 3 ? 0xff60ff : f.t === 2 ? 0xff8a70 : f.t === 1 ? 0x5fe07a : 0xb8f8d0, 1); g.fillCircle(f.x, f.y, f.r); if (f.t === 3) { g.lineStyle(2, 0xffffff, 0.8); g.strokeCircle(f.x, f.y, f.r + 4 + Math.sin(S.time * 6) * 2); } }
+    for (const f of ed ? [] : foods) { if (f.x < v.x || f.x > v.right || f.y < v.y || f.y > v.bottom) continue; g.fillStyle(f.t === 3 ? 0xff60ff : f.t === 4 ? 0xff4a4a : f.t === 2 ? 0xff8a70 : f.t === 1 ? 0x5fe07a : 0xb8f8d0, 1); g.fillCircle(f.x, f.y, f.r); if (f.t === 3) { g.lineStyle(2, 0xffffff, 0.8); g.strokeCircle(f.x, f.y, f.r + 4 + Math.sin(S.time * 6) * 2); } }
     for (const e of ed ? [] : enemies) {
       const cs2 = circles(e); for (let i = cs2.length - 1; i >= 0; i--) { const c = cs2[i]; g.fillStyle(e.flash > 0 ? 0xffffff : ((e.warn > 0 || e.wind > 0) && Math.floor(S.time * 12) % 2 === 0) ? 0xffa030 : e.color, e.stun > 0 ? 0.55 : 1); g.fillCircle(c.x, c.y, c.r); if (i === 0) { g.lineStyle(e.elite || e.boss ? 3 : 2.5, e.elite ? 0xffe040 : DIETCOL[e.diet], 0.9); g.strokeCircle(c.x, c.y, c.r); g.fillStyle(0x000000, 0.8); g.fillCircle(c.x + Math.cos(e.ang + 0.6) * c.r * 0.5, c.y + Math.sin(e.ang + 0.6) * c.r * 0.5, c.r * 0.15); g.fillCircle(c.x + Math.cos(e.ang - 0.6) * c.r * 0.5, c.y + Math.sin(e.ang - 0.6) * c.r * 0.5, c.r * 0.15); } }
       if (e.gift > 0) { g.lineStyle(2, 0xb060ff, 0.8); g.strokeCircle(e.x, e.y, e.r + 4); } if (e.blut > 0) { g.lineStyle(2, 0xff3030, 0.8); g.strokeCircle(e.x, e.y, e.r + 7); }

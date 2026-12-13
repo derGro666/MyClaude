@@ -11,7 +11,7 @@ describe('logic', () => {
     const n = L.enemyHp(L.enemyBudget(0, 1, 1)); const e = L.enemyHp(L.enemyBudget(0, 1, 1, 1, 1, true));
     expect(Math.round(n)).toBe(108); expect(e / n).toBeCloseTo(1.6, 5);
   });
-  it('Gegnerdichte', () => { expect(L.enemyWant(1)).toBe(9); expect(L.enemyWant(6)).toBe(16); });
+  it('Gegnerdichte', () => { expect(L.enemyWant(1)).toBe(16); expect(L.enemyWant(6)).toBe(26); });
   it('Wachstum', () => { expect(L.growDmg(10)).toBeCloseTo(1.15, 5); expect(L.growSpeed(40)).toBeCloseTo(1.15, 5); expect(L.growHp(3)).toBe(36); });
   it('canHunt', () => { expect(L.canHunt(10, 6)).toBe(true); expect(L.canHunt(10, 7)).toBe(false); });
   it('Zielvorhalt: stehendes Ziel direkt, bewegtes mit Vorhalt', () => {

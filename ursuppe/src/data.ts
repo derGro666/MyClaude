@@ -28,7 +28,7 @@ export const ALIGNS: { key: Align; name: string; start: string; desc: string }[]
 ];
 export const MAULS = [
   { key: 'pflanze', name: 'Pflanzenfresser', plant: 1, meat: 0, desc: 'Nur Plankton und Algen (100 %). Fleisch liefert nichts.' },
-  { key: 'fleisch', name: 'Fleischfresser', plant: 0, meat: 1.8, desc: 'Nur Fleisch (180 %). Pflanzen liefern nichts, du musst jagen.' },
+  { key: 'fleisch', name: 'Fleischfresser', plant: 0, meat: 2.5, desc: 'Nur Fleisch (250 %) und kleine Futter-Tierchen. Pflanzen liefern nichts.' },
   { key: 'alles', name: 'Allesfresser', plant: 0.85, meat: 0.85, desc: 'Alles zu 85 %. Muss im Genom freigeschaltet werden.', locked: true },
 ];
 export interface StatMut { key: string; name: string; desc: string; risk?: boolean }

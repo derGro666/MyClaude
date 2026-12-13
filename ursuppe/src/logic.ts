@@ -33,7 +33,7 @@ export const enemyHp = (budget: number) => 18 * budget;
 export const enemyContact = (role: number, kl: number, stufe: number, zone = 1, gefahr = 1, minuten = 0) =>
   [3, 8, 11, 16][role] * (1 + 0.05 * kl + 0.06 * minuten) * (1 + 0.08 * (stufe - 1)) * Math.sqrt(zone) * gefahr;
 export const enemyShotDmg = (kl: number, stufe: number, gefahr = 1) => 7 * (1 + 0.1 * kl) * (1 + 0.06 * (stufe - 1)) * gefahr;
-export const enemyWant = (stufe: number) => Math.round(7 + 1.5 * stufe);
+export const enemyWant = (stufe: number) => Math.round(14 + 2 * stufe);
 // Wachstum je Größenpunkt
 export const growDmg = (gp: number) => 1 + 0.015 * gp;
 export const growHp = (gp: number) => 12 * gp;
