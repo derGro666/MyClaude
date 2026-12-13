@@ -62,3 +62,6 @@ export const erbgutParts = (stufen: number, bosse: number, kl: number, dna: numb
 export const erbgut = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1) =>
   erbgutParts(stufen, bosse, kl, dna, minuten, gefahr).total;
 export const capMult = (m: number) => Math.min(2.5, m);
+// Seltenheit: Gewicht gewöhnlich 1, selten 0,45, episch 0,16; Mutagen (Genom) +20 % selten, +35 % episch je Stufe
+export const rarityWeight = (r: 'c' | 's' | 'e', mutagen = 0) => r === 'c' ? 1 : r === 's' ? 0.45 * (1 + 0.2 * mutagen) : 0.16 * (1 + 0.35 * mutagen);
+export const pickIndex = (w: number[], r: number) => { let t = r * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && t >= w[i]) { t -= w[i]; i++; } return i; };
