@@ -27,9 +27,9 @@ export const ALIGNS: { key: Align; name: string; start: string; desc: string }[]
   { key: 'def', name: 'Verteidigung', start: 'dorn', desc: 'Start: Dornenhaut. Mehr Schutzorgane.' },
 ];
 export const MAULS = [
-  { key: 'pflanze', name: 'Pflanzenmaul', plant: 1, meat: 0.5, desc: 'Plankton und Algen voll, Fleisch halb.' },
-  { key: 'fleisch', name: 'Fleischmaul', plant: 0.5, meat: 1.5, desc: 'Fleisch 150 %, Pflanzen halb.' },
-  { key: 'alles', name: 'Allesfresser', plant: 0.8, meat: 0.8, desc: 'Alles zu 80 %.' },
+  { key: 'pflanze', name: 'Pflanzenfresser', plant: 1, meat: 0, desc: 'Nur Plankton und Algen (100 %). Fleisch liefert nichts.' },
+  { key: 'fleisch', name: 'Fleischfresser', plant: 0, meat: 1.8, desc: 'Nur Fleisch (180 %). Pflanzen liefern nichts, du musst jagen.' },
+  { key: 'alles', name: 'Allesfresser', plant: 0.85, meat: 0.85, desc: 'Alles zu 85 %. Muss im Genom freigeschaltet werden.', locked: true },
 ];
 export interface StatMut { key: string; name: string; desc: string; risk?: boolean }
 export const STATMUTS: StatMut[] = [

@@ -9,17 +9,18 @@ const wrap = (a: number) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 // ---------- Meta (Erbgut, Genom) ----------
-interface Meta { erbgut: number; respawn: number; startDna: number; hpLvl: number; dnaLvl: number; gefahrMax: number; kills: Record<string, number>; runs: number; best: number; align: Align; maul: string; gefahr: number; ctrl: string; sens: number }
+interface Meta { erbgut: number; respawn: number; startDna: number; hpLvl: number; dnaLvl: number; gefahrMax: number; kills: Record<string, number>; runs: number; best: number; align: Align; maul: string; gefahr: number; ctrl: string; sens: number; allesOk: boolean }
 const META_KEY = 'ursuppe01';
-const defMeta = (): Meta => ({ erbgut: 0, respawn: 0, startDna: 0, hpLvl: 0, dnaLvl: 0, gefahrMax: 1, kills: {}, runs: 0, best: 0, align: 'nah', maul: 'alles', gefahr: 1, sens: 1, ctrl: ('ontouchstart' in window || navigator.maxTouchPoints > 0) ? 'stick' : 'keys' });
+const defMeta = (): Meta => ({ erbgut: 0, respawn: 0, startDna: 0, hpLvl: 0, dnaLvl: 0, gefahrMax: 1, kills: {}, runs: 0, best: 0, align: 'nah', maul: 'pflanze', allesOk: false, gefahr: 1, sens: 1, ctrl: ('ontouchstart' in window || navigator.maxTouchPoints > 0) ? 'stick' : 'keys' });
 let meta: Meta = defMeta();
 try { meta = { ...defMeta(), ...JSON.parse(localStorage.getItem(META_KEY) || '{}') }; } catch { /* leer */ }
+if (meta.maul === 'alles' && !meta.allesOk) meta.maul = 'pflanze';
 const saveMeta = () => { try { localStorage.setItem(META_KEY, JSON.stringify(meta)); } catch { /* ignorieren */ } };
 
 // ---------- Typen ----------
 interface Glied { len: number; thick: number; bud: boolean; id: number; parent: number; off: number; dist: number; baseR: number; form: number; typ: number; organ: string | null; tier: number; gp: number; x: number; y: number; ang: number; cd: number }
 interface Circ { x: number; y: number; r: number }
-interface Enemy { id: number; role: number; elite: boolean; boss: number; x: number; y: number; vx: number; vy: number; ang: number; segs: Circ[]; r: number; kp: number; hp: number; maxhp: number; speed: number; contact: number; shoots: boolean; cdShot: number; cdSpecial: number; cdHit: number; mcd: Record<number, number>; gift: number; giftDps: number; blut: number; blutDps: number; stun: number; flash: number; wander: number; color: number; alert: boolean; dash: number; dashAng: number; bv: boolean; bud: number; bud0: number; mode: string; target: number; retarget: number; acc: number; accT: number; kx: number; ky: number; warn: number; wind: number; lunge: number; lungeAng: number; cdLunge: number; fx: number; fy: number; hasF: boolean; killer?: Enemy }
+interface Enemy { id: number; role: number; elite: boolean; boss: number; x: number; y: number; vx: number; vy: number; ang: number; segs: Circ[]; r: number; kp: number; hp: number; maxhp: number; speed: number; contact: number; shoots: boolean; cdShot: number; cdSpecial: number; cdHit: number; mcd: Record<number, number>; gift: number; giftDps: number; blut: number; blutDps: number; stun: number; flash: number; wander: number; color: number; alert: boolean; dash: number; dashAng: number; bv: boolean; bud: number; bud0: number; mode: string; target: number; retarget: number; acc: number; accT: number; kx: number; ky: number; warn: number; wind: number; lunge: number; lungeAng: number; cdLunge: number; fx: number; fy: number; hasF: boolean; diet: number; killer?: Enemy }
 interface Proj { x: number; y: number; vx: number; vy: number; life: number; dmg: number; mine: boolean; gift: number; blut: number; r: number; color: number }
 interface Food { x: number; y: number; t: number; v: number; r: number }
 const ROLES = ['Beute', 'Ebenbürtig', 'Jäger', 'Titan'];
@@ -105,20 +106,27 @@ const isBossStage = () => S.stufe === 3 || S.stufe === 6;
 const gefF = () => 1 + 0.15 * (S.gefahr - 1);
 
 // ---------- Gegner ----------
+const DIETN = ['Pflanzenfresser', 'Fleischfresser', 'Allesfresser'];
+const DIETCOL = [0x6cf06c, 0xff3b3b, 0xffb030];
+function pickDiet(role: number, x: number, y: number) {
+  const z = ZONES.indexOf(zoneAt(x, y)); const w = L.dietWeights(z, L.evoMinutes(S.time));
+  if (role === 0) { w[0] += 40; w[1] *= 0.3; }
+  let t = rnd(0, w[0] + w[1] + w[2]), d = 0; while (d < 2 && t > w[d]) { t -= w[d]; d++; } return d;
+}
 function mkEnemy(role: number, x: number, y: number, elite = false, boss = 0): Enemy {
-  const kl = klasse(); const zf = zoneAt(x, y).f;
-  const B = L.enemyBudget(kl, S.stufe, ROLEF[role], zf, gefF(), elite);
+  const kl = klasse(); const zf = zoneAt(x, y).f; const mn = L.evoMinutes(S.time);
+  const B = L.enemyBudget(kl, S.stufe, ROLEF[role], zf, gefF(), elite, mn);
   let kp = Math.max(2, Math.round(B)); let bud = B;
   let r = 8 + Math.sqrt(kp) * 3 * (role === 3 ? 1.5 : 1);
   let n = clamp(Math.round(kp / 2.2) - 1, 1, 10);
   let hp = L.enemyHp(B);
-  let speed = [120, 105, 135, 80][role]; let contact = L.enemyContact(role, kl, S.stufe, zf, gefF());
+  let speed = [120, 105, 135, 80][role]; let contact = L.enemyContact(role, kl, S.stufe, zf, gefF(), mn);
   let shoots = role === 2 || elite;
   if (boss === 1) { r = 58; n = 4; kp = 60; bud = 40; hp = 1600 * gefF(); speed = 70; contact = 24 * gefF(); shoots = false; }
   if (boss === 2) { r = 40; n = 9; kp = 90; bud = 50; hp = 3200 * gefF(); speed = 125; contact = 28 * gefF(); shoots = true; }
   const segs: Circ[] = []; for (let i = 0; i < n; i++) segs.push({ x: x - (i + 1) * r * 1.4, y, r: r * (boss ? 0.78 : 0.8) * (1 - i * 0.04) });
   return { id: nextEid++, role, elite, boss, x, y, vx: 0, vy: 0, ang: rnd(0, 6.28), segs, r, kp, hp, maxhp: hp, speed, contact, shoots, cdShot: rnd(1, 3), cdSpecial: rnd(3, 6), cdHit: 0, mcd: {}, gift: 0, giftDps: 0, blut: 0, blutDps: 0, stun: 0, flash: 0, wander: rnd(0, 6.28), color: boss ? 0xff4060 : ROLECOL[role], alert: false, dash: 0, dashAng: 0, bv: false,
-    bud, bud0: bud, mode: 'streifen', target: -2, retarget: rnd(0, 0.5), acc: 0, accT: 0.3, kx: 0, ky: 0, warn: 0, wind: 0, lunge: 0, lungeAng: 0, cdLunge: rnd(0, 2), fx: 0, fy: 0, hasF: false };
+    bud, bud0: bud, mode: 'streifen', target: -2, retarget: rnd(0, 0.5), acc: 0, accT: 0.3, kx: 0, ky: 0, warn: 0, wind: 0, lunge: 0, lungeAng: 0, cdLunge: rnd(0, 2), fx: 0, fy: 0, hasF: false, diet: boss ? 1 : pickDiet(role, x, y) };
 }
 const circles = (e: Enemy): Circ[] => [{ x: e.x, y: e.y, r: e.r }, ...e.segs];
 function hurtEnemy(e: Enemy, dmg: number, gift = 0, blut = 0, stun = 0, kx = 0, ky = 0) {
@@ -191,13 +199,13 @@ function addDna(v: number) {
 
 function endRun(win: boolean) {
   S.won = win; S.state = 'end';
-  const eff = L.erbgutEff(S.dnaGrow, S.dnaOther); const pr = L.erbgutParts(S.stufe - (win ? 0 : 1), S.bosses, klasse(), S.eaten, S.time / 60, S.gefahr, eff); const eb = pr.total + (win ? 30 : 0);
+  const pr = L.erbgutParts(S.stufe - (win ? 0 : 1), S.bosses, klasse(), S.eaten, S.time / 60, S.gefahr); const eb = pr.total + (win ? 30 : 0);
   meta.erbgut += eb; meta.best = Math.max(meta.best, eb);
   if (win && S.gefahr >= meta.gefahrMax && meta.gefahrMax < 5) meta.gefahrMax = S.gefahr + 1;
   saveMeta();
   card(`<h2>${win ? 'Geschafft! Die Ursuppe ist dein.' : 'Deine Zelle ist vergangen.'}</h2>
   <p>Stufe ${S.stufe}${win ? ' (alle Bosse besiegt)' : ''} · Größe: Klasse ${klasse()} (${totalGP()} Punkte) · ${Math.round(S.eaten)} DNA gefressen · ${S.kills} Gegner besiegt · ${Math.floor(S.time / 60)}:${String(Math.floor(S.time % 60)).padStart(2, '0')} min</p>
-  <h3>+${eb} Erbgut</h3><p>Grundwert ${pr.base.toFixed(1)} · Zeitfaktor ×${pr.zf.toFixed(2)} · Effizienz ×${eff.toFixed(2)} (Wachstum ${Math.round(S.dnaGrow)} DNA, andere Upgrades ${Math.round(S.dnaOther)} DNA) · Gesamtfaktor ×${pr.f.toFixed(2)} · Gefahr ×${pr.g.toFixed(2)}${win ? ' · Siegbonus +30' : ''}</p><p><small>Wer viel DNA in Wachstum steckt statt nur in Organe und Umbau, bekommt mehr Erbgut. Lange klein bleiben senkt es.</small></p>
+  <h3>+${eb} Erbgut</h3><p>Grundwert ${pr.base.toFixed(1)} (Stufen, Bosse, Größe, Gefressenes, Überlebenszeit) · Gefahr ×${pr.g.toFixed(2)}${win ? ' · Siegbonus +30' : ''}</p><p><small>Überleben und Wachsen zählen. Es gibt keinen Malus mehr auf das Erbgut.</small></p>
   <div class="row"><button data-act="menu">Zum Start (Erbgut ausgeben)</button></div>`);
 }
 
@@ -212,7 +220,7 @@ function startMenu() {
   <h3>Steuerung</h3><div class="row">${[['stick', 'Ziehen (Touch-Stick)', 'Finger ziehen, Stick erscheint unter dem Finger.'], ['tilt', 'Neigen (Gyro)', 'Handy kippen, Nullstellung beim Start. Antippen gibt im Tippen-Modus Schüsse.'], ['keys', 'Tastatur / Maus', 'WASD oder Pfeile, Maus ziehen.']].map(c => `<button class="opt ${meta.ctrl === c[0] ? 'on' : ''}" data-act="ctrl" data-v="${c[0]}">${c[1]}<small>${c[2]}</small></button>`).join('')}</div>
   ${meta.ctrl === 'tilt' ? `<div class="row"><label style="flex:1 1 100%">Neigungs-Empfindlichkeit: <b id="sensv">${meta.sens.toFixed(1)}</b>×<br><input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="${meta.sens}" style="width:100%"></label></div>` : ''}
   <h3>Ausrichtung</h3><div class="row">${ALIGNS.map(a => `<button class="opt ${meta.align === a.key ? 'on' : ''}" data-act="align" data-v="${a.key}">${a.name}<small>${a.desc}</small></button>`).join('')}</div>
-  <h3>Maul</h3><div class="row">${MAULS.map(m => `<button class="opt ${meta.maul === m.key ? 'on' : ''}" data-act="maul" data-v="${m.key}">${m.name}<small>${m.desc}</small></button>`).join('')}</div>
+  <h3>Ernährung</h3><p><small>Gegner erkennst du am Rand: <b style="color:#6cf06c">grün</b> Pflanzenfresser (harmlos), <b style="color:#ff3b3b">rot</b> Fleischfresser (jagen aktiv), <b style="color:#ffb030">orange</b> Allesfresser (greifen an, wenn du nah kommst). Mit der Zeit werden alle stärker, wachse mit!</small></p><div class="row">${MAULS.map(m => { const lk = (m as { locked?: boolean }).locked && !meta.allesOk; return `<button class="opt ${meta.maul === m.key ? 'on' : ''}" data-act="${lk ? 'g_alles' : 'maul'}" data-v="${m.key}" ${lk && meta.erbgut < 80 ? 'disabled' : ''}>${lk ? '🔒 ' : ''}${m.name}<small>${lk ? 'Freischalten: 80 Erbgut. ' : ''}${m.desc}</small></button>`; }).join('')}</div>
   <h3>Gefahrenstufe</h3><div class="row">${[1, 2, 3, 4, 5].map(i => `<button class="${meta.gefahr === i ? 'on' : ''}" data-act="gef" data-v="${i}" ${i > meta.gefahrMax ? 'disabled' : ''}>${i}</button>`).join('')}<small>Stärkere Gegner, mehr Erbgut. Wird durch Siege freigeschaltet.</small></div>
   <h3>Genom</h3><div class="row">
    ${g('Respawn', meta.respawn, 2, 40 * Math.pow(3, meta.respawn), 'g_resp', 'Wiederkehr nach dem Tod')}
@@ -291,8 +299,7 @@ let etab = 'form';
 function preview(g: Glied, k: 'len' | 'thick', v: number) { const o = g[k]; const sp0 = speedMul(), hp0 = maxHp(); g[k] = v; const sp1 = speedMul(), hp1 = maxHp(); g[k] = o; return { sp: Math.round((sp1 - sp0) * 100), hp: Math.round(hp1 - hp0) }; }
 function renderEditor() {
   const g = gById(S.sel); const kp = kpNow(), max = kpMax(); const idx = S.body.indexOf(g);
-  const effNow = L.erbgutEff(S.dnaGrow, S.dnaOther);
-  const b = (act: string, icon: string, label: string, eff0: string, cost: number, ok = true, extra = '') => { let eff = eff0; if (cost > 0 && act !== 'growg' && act !== 'growo') { const dd = Math.round((effNow - L.erbgutEff(S.dnaGrow, S.dnaOther + cost)) * 100); if (dd >= 1) eff += ' · <span style="color:#fa6">Effizienz −' + dd + ' %</span>'; } return `<button class="eb ${extra}" data-act="${act}" ${(!ok || S.dna < cost) ? 'disabled' : ''}><span class="ei">${icon}</span><b>${label}</b><small>${eff}</small>${cost ? '<i>' + cost + ' DNA</i>' : ''}</button>`; };
+  const b = (act: string, icon: string, label: string, eff: string, cost: number, ok = true, extra = '') => `<button class="eb ${extra}" data-act="${act}" ${(!ok || S.dna < cost) ? 'disabled' : ''}><span class="ei">${icon}</span><b>${label}</b><small>${eff}</small>${cost ? '<i>' + cost + ' DNA</i>' : ''}</button>`;
   const formN = ['rund', 'oval', 'spitz'], typN = ['Zelle', 'Panzer', 'Muskel'];
   const hasOrgInSub = (id: number): boolean => { const x = gById(id); return !!x.organ || kids(id).some(k => hasOrgInSub(k.id)); };
   const od = g.organ ? ORG[g.organ] : null;
@@ -333,7 +340,7 @@ function renderEditor() {
     ${b('copy', '❖', 'Kopie kaufen', S.copies + '/3, kopiert Angriffe zu 50 %', L.copyPrice(S.copies), S.copies < 3)}
     </div><p><small>Alle 5 Größenpunkte steigt die Klasse: Umbau wird 20 % billiger, die KP-Grenze wächst, Gegner werden komplexer.</small></p>`;
   }
-  $('panel').innerHTML = `<div class="es"><span>Tempo <b>${spPct} %</b></span><span>Leben <b>${Math.round(maxHp())}</b></span><span>Sockel <b>${used}/${sockets}</b></span><span>KP <b>${kp}/${max}</b></span><span>Größe <b>${totalGP()}</b> (Kl. ${klasse()})</span><span>DNA <b>${Math.round(S.dna)}</b></span><span title="Erbgut-Effizienz: Wachstum zahlt sich am Run-Ende aus">Erbgut-Effizienz <b style="color:${effNow >= 1 ? '#8f8' : effNow >= 0.75 ? '#fd4' : '#f66'}">${Math.round(effNow * 100)} %</b></span>${S.held ? '<span style="color:#fd4">Hand: ' + ORG[S.held.key].name + '</span>' : ''}</div>
+  $('panel').innerHTML = `<div class="es"><span>Tempo <b>${spPct} %</b></span><span>Leben <b>${Math.round(maxHp())}</b></span><span>Sockel <b>${used}/${sockets}</b></span><span>KP <b>${kp}/${max}</b></span><span>Größe <b>${totalGP()}</b> (Kl. ${klasse()})</span><span>DNA <b>${Math.round(S.dna)}</b></span>${S.held ? '<span style="color:#fd4">Hand: ' + ORG[S.held.key].name + '</span>' : ''}</div>
   <div class="et"><div class="tabs">${tabs}<button data-act="undo" ${hist.length ? '' : 'disabled'} title="Letzten Schritt zurück, volle Erstattung">↶ Zurück${hist.length ? ' (' + hist.length + ')' : ''}</button><button data-act="undoall" ${hist.length ? '' : 'disabled'} title="Alles seit dem Öffnen zurück, volle Erstattung">⟲ Alles zurücksetzen</button></div><small>Glied ${idx + 1}${g.parent < 0 ? ' (Kopf)' : g.bud ? ' (Knospe)' : ''} · ${formN[g.form]} · ${typN[g.typ]} · ${od ? od.name + ' St.' + g.tier : 'Sockel frei'} <i style="opacity:.7">– Glied im Bild antippen</i></small></div>
   ${content}
   <div class="row"><button data-act="done" ${S.held ? 'disabled' : ''} style="background:#2a7a5a">Werkstatt verlassen</button></div>`;
@@ -415,17 +422,33 @@ function nearestEnemyCirc(x: number, y: number, range: number) {
 function chooseTarget(e: Enemy, dp: number, pBud: number) {
   e.mode = 'streifen'; e.target = -2; e.hasF = false;
   if (e.boss) { e.mode = 'jagen'; e.target = -1; return; }
-  if ((e.role === 0 || e.bud < 0.6 * pBud) && dp < 260) { e.mode = 'fliehen'; e.target = -1; return; }
-  for (const o of enemies) if (o !== e && o.hp > 0 && o.role >= 1 && L.canHunt(o.bud, e.bud) && Math.hypot(o.x - e.x, o.y - e.y) < 200) { e.mode = 'fliehen'; e.target = o.id; return; }
-  if (e.role >= 1) {
+  const weak = e.bud < 0.6 * pBud; // du bist deutlich stärker: sie fürchten dich
+  // Pflanzenfresser: friedlich, fliehen; nur große verteidigen sich, wenn du sie angreifst
+  if (e.diet === 0) {
+    if (e.alert && e.role >= 2 && !weak && dp < 900) { e.mode = 'jagen'; e.target = -1; return; }
+    if (dp < 300) { e.mode = 'fliehen'; e.target = -1; return; }
+  } else if ((e.role === 0 || weak) && dp < 260) { e.mode = 'fliehen'; e.target = -1; return; }
+  for (const o of enemies) if (o !== e && o.hp > 0 && o.role >= 1 && o.diet !== 0 && L.canHunt(o.bud, e.bud) && Math.hypot(o.x - e.x, o.y - e.y) < 200) { e.mode = 'fliehen'; e.target = o.id; return; }
+  if (e.diet === 1) {
+    // Fleischfresser jagen aktiv: dich und kleinere Gegner
+    const huntR = (e.role === 3 ? 900 : e.role === 2 ? 800 : 650) * (e.role === 0 ? 0.6 : 1);
+    if (!weak && (e.alert ? dp < 1400 : dp < huntR)) { e.alert = true; e.mode = 'jagen'; e.target = -1; return; }
+    e.alert = false;
+    let best: Enemy | null = null, bd = 450;
+    for (const o of enemies) if (o !== e && o.hp > 0 && !o.boss && L.canHunt(e.bud, o.bud)) { const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < bd) { bd = d; best = o; } }
+    if (best) { e.mode = 'jagen'; e.target = best.id; return; }
+    return; // streift mit Neigung zu dir (siehe Bewegung)
+  }
+  if (e.diet === 2 && e.role >= 1) {
+    // Allesfresser: greifen an, wenn du ihnen vor die Nase kommst
     const aggro = e.role === 2 ? 600 : e.role === 3 ? 450 : 320;
-    if (e.alert ? dp < 1100 : dp < aggro) { e.alert = true; e.mode = 'jagen'; e.target = -1; return; }
+    if (!weak && (e.alert ? dp < 1100 : dp < aggro)) { e.alert = true; e.mode = 'jagen'; e.target = -1; return; }
     e.alert = false;
     let best: Enemy | null = null, bd = 300;
     for (const o of enemies) if (o !== e && o.hp > 0 && !o.boss && L.canHunt(e.bud, o.bud)) { const d = Math.hypot(o.x - e.x, o.y - e.y); if (d < bd) { bd = d; best = o; } }
     if (best) { e.mode = 'jagen'; e.target = best.id; return; }
   }
-  let bf = 200; for (const f of foods) if (f.v > 0 && f.t < 2) { const d = Math.hypot(f.x - e.x, f.y - e.y); if (d < bf) { bf = d; e.fx = f.x; e.fy = f.y; e.hasF = true; } }
+  if (e.diet !== 1) { let bf = 200; for (const f of foods) if (f.v > 0 && f.t < 2) { const d = Math.hypot(f.x - e.x, f.y - e.y); if (d < bf) { bf = d; e.fx = f.x; e.fy = f.y; e.hasF = true; } } }
 }
 const bRad = (e: Enemy) => { let m = e.r; for (const sg of e.segs) m = Math.max(m, Math.hypot(sg.x - e.x, sg.y - e.y) + sg.r); return m; };
 function shift(e: Enemy, dx: number, dy: number) { e.x += dx; e.y += dy; for (const sg of e.segs) { sg.x += dx; sg.y += dy; } }
@@ -533,7 +556,7 @@ function sim(dt: number, scene: Phaser.Scene) {
   }
   projs = projs.filter(q => q.life > 0); for (const a of arcs) a.t -= dt; arcs = arcs.filter(a => a.t > 0);
   // Gegner
-  const pBud = L.enemyBudget(klasse(), S.stufe, 1);
+  const pBud = L.playerBudget(klasse(), S.stufe);
   for (const e of enemies) {
     e.flash -= dt; e.cdHit -= dt; e.accT -= dt; e.cdLunge -= dt;
     if (e.accT <= 0) { if (e.acc >= 1) floatText(e.x, e.y - e.r - 6, String(Math.round(e.acc)), '#fff'); e.acc = 0; e.accT = 0.3; }
@@ -558,8 +581,9 @@ function sim(dt: number, scene: Phaser.Scene) {
     } else {
       e.wander += rnd(-1, 1) * dt * 2;
       if (e.hasF) { const d = Math.hypot(e.fx - e.x, e.fy - e.y) || 1; tvx = (e.fx - e.x) / d * e.speed * 0.5; tvy = (e.fy - e.y) / d * e.speed * 0.5; }
+      else if (e.diet === 1 && dp < 1800) { const w = 0.4 + 0.15 * Math.sin(e.wander); tvx = (Math.cos(e.wander) * (1 - w) + dxp / dp * w) * e.speed * 0.55; tvy = (Math.sin(e.wander) * (1 - w) + dyp / dp * w) * e.speed * 0.55; }
       else { tvx = Math.cos(e.wander) * e.speed * 0.4; tvy = Math.sin(e.wander) * e.speed * 0.4; }
-      for (const f of foods) if (f.v > 0 && f.t < 2 && Math.hypot(f.x - e.x, f.y - e.y) < e.r + 8) { f.v = 0; e.hasF = false; break; }
+      if (e.diet !== 1) for (const f of foods) if (f.v > 0 && f.t < 2 && Math.hypot(f.x - e.x, f.y - e.y) < e.r + 8) { f.v = 0; e.hasF = false; break; }
     }
     e.vx += (tvx * slow - e.vx) * Math.min(1, dt * 3); e.vy += (tvy * slow - e.vy) * Math.min(1, dt * 3);
     e.x += (e.vx + e.kx) * dt; e.y += (e.vy + e.ky) * dt; const kd = Math.max(0, 1 - 6 * dt); e.kx *= kd; e.ky *= kd;
@@ -579,7 +603,7 @@ function sim(dt: number, scene: Phaser.Scene) {
         if (e.mode === 'jagen' && tgtE) {
           let hit = false; for (const c of circles(e)) { for (const c2 of circles(tgtE)) if (Math.hypot(c.x - c2.x, c.y - c2.y) < c.r + c2.r + 4) { hit = true; break; } if (hit) break; }
           if (hit) { const dm = e.contact * 0.5; tgtE.hp -= dm; tgtE.flash = 0.1; tgtE.alert = true; tgtE.acc += dm; if (tgtE.hp <= 0 && !tgtE.killer) tgtE.killer = e; e.cdHit = 0.5; }
-        } else if (S.grace <= 0) {
+        } else if (S.grace <= 0 && (e.diet !== 0 || (e.alert && e.mode === 'jagen'))) {
           for (const g of S.body) { let hit = false; for (const c of circles(e)) if (Math.hypot(c.x - g.x, c.y - g.y) < c.r + gR(g) * 0.9 + 6) { hit = true; break; } if (hit) { hurtPlayer(e.contact * 0.5, e.x, e.y); e.cdHit = 0.5; S.grace = 0.15; break; } }
         }
       }
@@ -592,6 +616,7 @@ function sim(dt: number, scene: Phaser.Scene) {
   const mr = mouthR(); const mg = organs('magnet').reduce((a, g) => a + 70 * pw(g), 0); const head = S.body[0]; const ml = MAULS.find(m => m.key === S.maul)!;
   for (const f of foods) {
     const d = Math.hypot(f.x - head.x, f.y - head.y);
+    const edible = f.t === 3 || (f.t === 2 ? ml.meat : ml.plant) > 0; if (!edible) continue;
     if (mg > 0 && d < mg + 40) { f.x += (head.x - f.x) / d * 160 * dt; f.y += (head.y - f.y) / d * 160 * dt; }
     if (d < mr + f.r && f.t === 3) { f.v = 0; S.pendMut++; S.openMut = true; say('Genkapsel!', 2); }
     else if (d < mr + f.r) { const v = f.v * (f.t === 2 ? ml.meat : ml.plant) * dnaMul(); addDna(v); f.v = 0; if (v >= 3) floatText(f.x, f.y, '+' + Math.round(v), '#cf8'); }
@@ -682,7 +707,7 @@ class Main extends Phaser.Scene {
     if (!ed) for (const o of obstacles) { if (o.x + o.r < v.x || o.x - o.r > v.right || o.y + o.r < v.y || o.y - o.r > v.bottom) continue; g.fillStyle(0x1c5a3a, 1); g.fillCircle(o.x, o.y, o.r); g.fillStyle(0x2a8a50, 1); g.fillCircle(o.x - o.r * 0.2, o.y - o.r * 0.2, o.r * 0.6); }
     for (const f of ed ? [] : foods) { if (f.x < v.x || f.x > v.right || f.y < v.y || f.y > v.bottom) continue; g.fillStyle(f.t === 3 ? 0xff60ff : f.t === 2 ? 0xff8a70 : f.t === 1 ? 0x5fe07a : 0xb8f8d0, 1); g.fillCircle(f.x, f.y, f.r); if (f.t === 3) { g.lineStyle(2, 0xffffff, 0.8); g.strokeCircle(f.x, f.y, f.r + 4 + Math.sin(S.time * 6) * 2); } }
     for (const e of ed ? [] : enemies) {
-      const cs2 = circles(e); for (let i = cs2.length - 1; i >= 0; i--) { const c = cs2[i]; g.fillStyle(e.flash > 0 ? 0xffffff : ((e.warn > 0 || e.wind > 0) && Math.floor(S.time * 12) % 2 === 0) ? 0xffa030 : e.color, e.stun > 0 ? 0.55 : 1); g.fillCircle(c.x, c.y, c.r); if (i === 0) { g.lineStyle(e.elite || e.boss ? 3 : 1.5, e.elite ? 0xffe040 : 0x000000, 0.7); g.strokeCircle(c.x, c.y, c.r); g.fillStyle(0x000000, 0.8); g.fillCircle(c.x + Math.cos(e.ang + 0.6) * c.r * 0.5, c.y + Math.sin(e.ang + 0.6) * c.r * 0.5, c.r * 0.15); g.fillCircle(c.x + Math.cos(e.ang - 0.6) * c.r * 0.5, c.y + Math.sin(e.ang - 0.6) * c.r * 0.5, c.r * 0.15); } }
+      const cs2 = circles(e); for (let i = cs2.length - 1; i >= 0; i--) { const c = cs2[i]; g.fillStyle(e.flash > 0 ? 0xffffff : ((e.warn > 0 || e.wind > 0) && Math.floor(S.time * 12) % 2 === 0) ? 0xffa030 : e.color, e.stun > 0 ? 0.55 : 1); g.fillCircle(c.x, c.y, c.r); if (i === 0) { g.lineStyle(e.elite || e.boss ? 3 : 2.5, e.elite ? 0xffe040 : DIETCOL[e.diet], 0.9); g.strokeCircle(c.x, c.y, c.r); g.fillStyle(0x000000, 0.8); g.fillCircle(c.x + Math.cos(e.ang + 0.6) * c.r * 0.5, c.y + Math.sin(e.ang + 0.6) * c.r * 0.5, c.r * 0.15); g.fillCircle(c.x + Math.cos(e.ang - 0.6) * c.r * 0.5, c.y + Math.sin(e.ang - 0.6) * c.r * 0.5, c.r * 0.15); } }
       if (e.gift > 0) { g.lineStyle(2, 0xb060ff, 0.8); g.strokeCircle(e.x, e.y, e.r + 4); } if (e.blut > 0) { g.lineStyle(2, 0xff3030, 0.8); g.strokeCircle(e.x, e.y, e.r + 7); }
       if (e.hp < e.maxhp) { g.fillStyle(0x000000, 0.6); g.fillRect(e.x - e.r, e.y - e.r - 10, e.r * 2, 4); g.fillStyle(0xff4040, 1); g.fillRect(e.x - e.r, e.y - e.r - 10, e.r * 2 * Math.max(0, e.hp / e.maxhp), 4); }
     }
@@ -763,6 +788,7 @@ $('card').addEventListener('click', ev => {
   else if (act === 'menu') { if (S.state === 'pause') { S.state = 'end'; } startMenu(); }
   else if (act === 'align') { meta.align = v as Align; saveMeta(); startMenu(); }
   else if (act === 'maul') { meta.maul = v; saveMeta(); startMenu(); }
+  else if (act === 'g_alles') { if (meta.erbgut >= 80) { meta.erbgut -= 80; meta.allesOk = true; meta.maul = 'alles'; saveMeta(); startMenu(); } }
   else if (act === 'gef') { meta.gefahr = +v; saveMeta(); startMenu(); }
   else if (act === 'g_resp') { const c = 40 * Math.pow(3, meta.respawn); if (meta.erbgut >= c) { meta.erbgut -= c; meta.respawn++; saveMeta(); startMenu(); } }
   else if (act === 'g_dna') { const c = Math.round(20 * (1 + meta.startDna / 20)); if (meta.erbgut >= c) { meta.erbgut -= c; meta.startDna += 20; saveMeta(); startMenu(); } }

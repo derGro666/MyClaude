@@ -5,7 +5,7 @@ describe('logic', () => {
   it('Klasse und KP', () => { expect(L.klasse(9)).toBe(1); expect(L.kpLimit(2)).toBe(24); });
   it('Umbau wird mit Klasse billiger', () => { expect(L.buildPrice(20,4,1)).toBeLessThan(L.buildPrice(20,4,0)); });
   it('Wachsen', () => { expect(L.growCost('glied',0)).toBe(8); expect(L.growCost('org',4)).toBe(50); });
-  it('Erbgut > 0 und Zeitfaktor gedeckelt', () => { expect(L.erbgut(3,1,1,500,5)).toBeGreaterThan(0); expect(L.capMult(9)).toBe(2.5); });
+  it('Erbgut > 0', () => { expect(L.erbgut(3,1,1,500,5)).toBeGreaterThan(0); expect(L.capMult(9)).toBe(2.5); });
   it('Verlängern wird mit jedem Schritt teurer', () => { expect(L.stepPrice(14, 4, 0, 2)).toBeGreaterThan(L.stepPrice(14, 4, 0, 0)); });
   it('Elite hat 1,6-fache LP, Ebenbürtig Stufe 1 hat 108 LP', () => {
     const n = L.enemyHp(L.enemyBudget(0, 1, 1)); const e = L.enemyHp(L.enemyBudget(0, 1, 1, 1, 1, true));
@@ -19,9 +19,12 @@ describe('logic', () => {
     expect(L.leadAngle(0, 0, 100, 0, 0, 100, 400)).toBeGreaterThan(0.05);
   });
   it('Kegel', () => { expect(L.inCone(0, 0.5, 1.22)).toBe(true); expect(L.inCone(0, 2.5, 1.22)).toBe(false); expect(L.inCone(3.0, -3.0, 1.22)).toBe(true); });
-  it('Erbgut-Effizienz', () => {
-    expect(L.erbgutEff(0, 0)).toBeCloseTo(1, 5); expect(L.erbgutEff(500, 0)).toBeCloseTo(1.25, 5);
-    expect(L.erbgutEff(0, 2000)).toBeCloseTo(0.535, 2); expect(L.erbgutEff(300, 700)).toBeCloseTo(0.957, 2);
+  it('Gegner wachsen mit der Zeit, unabhängig von deiner Größe', () => {
+    expect(L.enemyBudget(0, 1, 1, 1, 1, false, 10)).toBeGreaterThan(L.enemyBudget(0, 1, 1) * 2);
+    expect(L.evoMinutes(99999)).toBe(20);
   });
-  it('Gesamtfaktor Erbgut gedeckelt', () => { const p = L.erbgutParts(5, 1, 3, 800, 1, 1, 1.25); expect(p.f).toBeLessThanOrEqual(1.4); expect(p.total).toBeGreaterThan(0); });
+  it('Ernährungsgewichte verschieben sich zu Fleisch', () => {
+    const a = L.dietWeights(0, 0), b = L.dietWeights(0, 10); expect(b[0]).toBeLessThan(a[0]); expect(b[1]).toBeGreaterThan(a[1]);
+  });
+  it('Erbgut ohne Malus, Überleben zählt', () => { expect(L.erbgut(3, 1, 1, 500, 10)).toBeGreaterThan(L.erbgut(3, 1, 1, 500, 2)); });
 });

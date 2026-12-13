@@ -16,11 +16,22 @@ export const upgradePrice = (buy: number, tier: 2 | 3) => Math.round(buy * (tier
 export const copyPrice = (n: number) => 60 * Math.pow(2, n);
 export const ROLE_FACTOR = [0.4, 1, 1.5, 2.5];
 // Gegnerbudget: (6 + 2,5 × Klasse + 0,6 × (Stufe − 1)) × Rolle × Zone × Gefahr, Elite × 1,6 (nur hier)
-export const enemyBudget = (kl: number, stufe: number, role: number, zone = 1, gefahr = 1, elite = false) =>
-  (6 + 2.5 * kl + 0.6 * (stufe - 1)) * role * zone * gefahr * (elite ? 1.6 : 1);
+// Gegner entwickeln sich mit der Laufzeit (minuten, höchstens 20 wirksam), unabhängig von deiner Größe: wer nicht wächst, wird zu Plankton.
+export const EVO_PER_MIN = 1.3;
+export const evoMinutes = (sek: number) => Math.min(20, Math.max(0, sek / 60));
+export const enemyBudget = (kl: number, stufe: number, role: number, zone = 1, gefahr = 1, elite = false, minuten = 0) =>
+  (6 + 1.0 * kl + 0.6 * (stufe - 1) + EVO_PER_MIN * minuten) * role * zone * gefahr * (elite ? 1.6 : 1);
+// Deine eigene Kampfstärke im selben Maß (für Beute/Jäger-Vergleiche)
+export const playerBudget = (kl: number, stufe: number) => 6 + 2.5 * kl + 0.6 * (stufe - 1);
+// Ernährung der Gegner: 0 Pflanzenfresser, 1 Fleischfresser, 2 Allesfresser
+export const dietWeights = (zone: number, minuten: number): [number, number, number] => {
+  const base: [number, number, number][] = [[55, 25, 20], [40, 32, 28], [25, 40, 35]];
+  const b = base[Math.min(2, Math.max(0, zone))]; const sh = Math.min(15, 1.5 * minuten);
+  return [Math.max(10, b[0] - sh), b[1] + sh * 0.6, b[2] + sh * 0.4];
+};
 export const enemyHp = (budget: number) => 18 * budget;
-export const enemyContact = (role: number, kl: number, stufe: number, zone = 1, gefahr = 1) =>
-  [3, 8, 11, 16][role] * (1 + 0.1 * kl) * (1 + 0.08 * (stufe - 1)) * Math.sqrt(zone) * gefahr;
+export const enemyContact = (role: number, kl: number, stufe: number, zone = 1, gefahr = 1, minuten = 0) =>
+  [3, 8, 11, 16][role] * (1 + 0.05 * kl + 0.06 * minuten) * (1 + 0.08 * (stufe - 1)) * Math.sqrt(zone) * gefahr;
 export const enemyShotDmg = (kl: number, stufe: number, gefahr = 1) => 7 * (1 + 0.1 * kl) * (1 + 0.06 * (stufe - 1)) * gefahr;
 export const enemyWant = (stufe: number) => Math.round(7 + 1.5 * stufe);
 // Wachstum je Größenpunkt
@@ -42,16 +53,12 @@ export const leadAngle = (sx: number, sy: number, tx: number, ty: number, tvx: n
 export const inCone = (facing: number, toTarget: number, half: number) => {
   let d = toTarget - facing; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return Math.abs(d) <= half;
 };
-// Erbgut-Effizienz: Wachstum gegenüber anderen Upgrades
-export const erbgutEff = (dnaGrow: number, dnaOther: number) => {
-  const q = (dnaGrow + 50) / (dnaGrow + dnaOther + 150); return Math.min(1.25, Math.max(0.5, 0.5 + 1.5 * q));
+// Erbgut: Überleben ist der Antrieb, kein Malus mehr
+export const erbgutParts = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1) => {
+  const base = 5 * stufen + 20 * bosse + 10 * kl + dna / 50 + 2 * minuten;
+  const g = 1 + 0.2 * (gefahr - 1);
+  return { base, g, total: Math.round(base * g) };
 };
-export const erbgutParts = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1, eff = 1) => {
-  const base = 5 * stufen + 20 * bosse + 10 * kl + dna / 50;
-  const zf = Math.min(1.25, Math.max(0.5, (kl + 1) / (1 + minuten / 4)));
-  const f = Math.min(1.4, Math.max(0.4, zf * eff)); const g = 1 + 0.2 * (gefahr - 1);
-  return { base, zf, eff, f, g, total: Math.round(base * f * g) };
-};
-export const erbgut = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1, eff = 1) =>
-  erbgutParts(stufen, bosse, kl, dna, minuten, gefahr, eff).total;
+export const erbgut = (stufen: number, bosse: number, kl: number, dna: number, minuten: number, gefahr = 1) =>
+  erbgutParts(stufen, bosse, kl, dna, minuten, gefahr).total;
 export const capMult = (m: number) => Math.min(2.5, m);
