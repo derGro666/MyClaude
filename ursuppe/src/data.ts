@@ -1,9 +1,9 @@
 export type Cat = 'nah' | 'fern' | 'zust' | 'def' | 'move' | 'spez';
 export interface OrganDef { key: string; name: string; cat: Cat; tags: Cat[]; color: number; price: number; desc: string; epic?: boolean }
 export const ORGANS: OrganDef[] = [
-  { key: 'stachel', name: 'Stachel', cat: 'nah', tags: ['nah'], color: 0xffa040, price: 40, desc: 'Kontaktschaden 30. Stufe III: Blutung.' },
-  { key: 'sichel', name: 'Sichel', cat: 'nah', tags: ['nah'], color: 0xffd060, price: 55, desc: 'Kreisende Klinge, trifft alles in der Nähe.' },
-  { key: 'haken', name: 'Hakenstachel', cat: 'nah', tags: ['nah', 'zust'], color: 0xff6060, price: 60, desc: 'Kontaktschaden 18 und immer Blutung.' },
+  { key: 'stachel', name: 'Stachel', cat: 'nah', tags: ['nah'], color: 0xffa040, price: 40, desc: 'Schickt Stachelzellen los (1 pro Stufe), die Gegner in etwa einem Drittel der Fernreichweite rammen. Stufe III: Blutung.' },
+  { key: 'sichel', name: 'Sichel', cat: 'nah', tags: ['nah'], color: 0xffd060, price: 55, desc: 'Wirbelzellen (1 pro Stufe) kreisen weit um dich und treffen alles, was sie berühren.' },
+  { key: 'haken', name: 'Hakenstachel', cat: 'nah', tags: ['nah', 'zust'], color: 0xff6060, price: 60, desc: 'Hakenzellen (1 pro Stufe) heften sich an Gegner und lassen sie bluten.' },
   { key: 'dorn', name: 'Dornenhaut', cat: 'def', tags: ['def', 'nah'], color: 0xc08040, price: 45, desc: 'Rüstung und Dornen: Berührende Gegner nehmen Schaden.' },
   { key: 'spuck', name: 'Spuckdrüse', cat: 'fern', tags: ['fern'], color: 0x60ff90, price: 40, desc: 'Schießt Geschosse (18 Schaden).' },
   { key: 'salve', name: 'Streudrüse', cat: 'fern', tags: ['fern'], color: 0x90ffd0, price: 60, desc: 'Fächer aus 3 Geschossen.' },
@@ -27,9 +27,9 @@ export const ALIGNS: { key: Align; name: string; start: string; desc: string }[]
   { key: 'def', name: 'Verteidigung', start: 'dorn', desc: 'Start: Dornenhaut. Mehr Schutzorgane.' },
 ];
 export const MAULS = [
-  { key: 'pflanze', name: 'Pflanzenmaul', plant: 1, meat: 0.5, desc: 'Plankton und Algen voll, Fleisch halb.' },
-  { key: 'fleisch', name: 'Fleischmaul', plant: 0.5, meat: 1.5, desc: 'Fleisch 150 %, Pflanzen halb.' },
-  { key: 'alles', name: 'Allesfresser', plant: 0.8, meat: 0.8, desc: 'Alles zu 80 %.' },
+  { key: 'pflanze', name: 'Pflanzenfresser', plant: 1, meat: 0, desc: 'Nur Plankton und Algen (100 %). Fleisch liefert nichts.' },
+  { key: 'fleisch', name: 'Fleischfresser', plant: 0, meat: 2.5, desc: 'Nur Fleisch (250 %) und kleine Futter-Tierchen. Pflanzen liefern nichts.' },
+  { key: 'alles', name: 'Allesfresser', plant: 0.85, meat: 0.85, desc: 'Alles zu 85 %. Muss im Genom freigeschaltet werden.', locked: true },
 ];
 export interface StatMut { key: string; name: string; desc: string; risk?: boolean }
 export const STATMUTS: StatMut[] = [
@@ -41,7 +41,7 @@ export const STATMUTS: StatMut[] = [
 ];
 export const ZONES = [
   { name: 'Flachwasser', r: 1100, bg: 0x0b3a52, f: 1 },
-  { name: 'Algenwald', r: 2000, bg: 0x0a3a2c, f: 1.3 },
-  { name: 'Tiefsee', r: 99999, bg: 0x070b24, f: 1.7 },
+  { name: 'Algenwald', r: 2000, bg: 0x0a3a2c, f: 1.25 },
+  { name: 'Tiefsee', r: 99999, bg: 0x070b24, f: 1.55 },
 ];
 export const WORLD_R = 2900;
