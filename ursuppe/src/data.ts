@@ -51,19 +51,21 @@ export const RAR_NAME: Record<Rar, string> = { c: 'gewöhnlich', s: 'selten', e:
 export const RAR_COL: Record<Rar, string> = { c: '#aab', s: '#6af', e: '#c8f' };
 export const ORG = Object.fromEntries(ORGANS.map(o => [o.key, o])) as Record<string, OrganDef>;
 export const TIERMULT = [0, 1, 1.6, 2.4];
-export type Align = 'nah' | 'fern' | 'zust' | 'def';
-export const ALIGNS: { key: Align; name: string; start: string; desc: string }[] = [
-  { key: 'nah', name: 'Nahkampf', start: 'stachel', desc: 'Start: Stachel. Mehr Nahkampforgane im Angebot.' },
+export type Align = 'nah' | 'fern' | 'zust' | 'def' | 'move' | 'spez';
+export const ALIGNS: { key: Align; name: string; start: string; start2?: string; desc: string }[] = [
+  { key: 'nah', name: 'Schwarm', start: 'stachel', desc: 'Start: Stachel. Mehr Begleit-Zellen im Angebot.' },
   { key: 'fern', name: 'Fernkampf', start: 'spuck', desc: 'Start: Spuckdrüse. Mehr Fernkampforgane.' },
   { key: 'zust', name: 'Zustände', start: 'gift', desc: 'Start: Giftdrüse. Gift, Blutung und Strom.' },
   { key: 'def', name: 'Verteidigung', start: 'dorn', desc: 'Start: Dornenhaut. Mehr Schutzorgane.' },
+  { key: 'move', name: 'Strömer', start: 'ramm', start2: 'jet', desc: 'Start: Rammsporn und Rückstoßdüse. Mehr Bewegungsorgane.' },
+  { key: 'spez', name: 'Symbiont', start: 'spuck', start2: 'magnet', desc: 'Start: Spuckdrüse und Magnetorgan. Mehr Spezialorgane.' },
 ];
 export const MAULS = [
   { key: 'pflanze', name: 'Pflanzenfresser', plant: 1, meat: 0, desc: 'Nur Plankton und Algen (100 %). Fleisch liefert nichts.' },
   { key: 'fleisch', name: 'Fleischfresser', plant: 0, meat: 2.5, desc: 'Nur Fleisch (250 %) und kleine Futter-Tierchen. Pflanzen liefern nichts.' },
   { key: 'alles', name: 'Allesfresser', plant: 0.85, meat: 0.85, desc: 'Alles zu 85 %. Muss im Genom freigeschaltet werden.', locked: true },
 ];
-export interface StatMut { key: string; name: string; desc: string; risk?: boolean; w: number; once?: boolean; max?: number; needs?: 'melee' | 'bolt' | 'copy' }
+export interface StatMut { key: string; name: string; desc: string; risk?: boolean; kind?: 'risk' | 'key'; w: number; once?: boolean; max?: number; needs?: 'melee' | 'bolt' | 'copy' }
 export const STATMUTS: StatMut[] = [
   { key: 'hp', name: 'Zähe Haut', desc: '+20 % LP, heilt 30.', w: 0.6 },
   { key: 'speed', name: 'Flinke Zellen', desc: '+8 % Tempo.', w: 0.6 },
@@ -87,7 +89,16 @@ export const STATMUTS: StatMut[] = [
   { key: 'crit', name: 'Volltreffer', desc: '+10 % Chance auf doppelten Schaden.', w: 0.3 },
   { key: 'glyko', name: 'Glykokalyx', desc: 'Einmalig: blockt alle 10 s einen Treffer.', w: 0.3, once: true },
   { key: 'chemo', name: 'Chemotaxis', desc: 'Einmalig: Ansaug- und Magnetradius +40 %.', w: 0.4, once: true },
-  { key: 'risk', name: 'Wilde Mutation', desc: 'Risiko: +50 % Schaden, aber −25 % maximale LP.', risk: true, w: 0.25 },
+  { key: 'risk', name: 'Wilde Mutation', desc: 'Risiko: +45 % Schaden, aber −25 % maximale LP.', risk: true, kind: 'risk', w: 1 },
+  { key: 'blutdurst', name: 'Blutdurst', desc: 'Risiko: Jeder Kill heilt 4 LP, aber Heilorgane wirken nur halb.', risk: true, kind: 'risk', w: 1 },
+  { key: 'masse', name: 'Pakt der Masse', desc: 'Risiko: +5 Größenpunkte, aber Gegner werden 10 % stärker.', risk: true, kind: 'risk', w: 1 },
+  { key: 'klein', name: 'Kleinbleiber', desc: 'Risiko: Gegner rechnen mit einer Klasse weniger, aber 20 % weniger DNA.', risk: true, kind: 'risk', w: 1 },
+  { key: 'stpakt', name: 'Dornenpakt', desc: 'Risiko: Berührende Gegner nehmen 40 % deines erlittenen Schadens, du erleidest aber 15 % mehr.', risk: true, kind: 'risk', w: 1 },
+  { key: 'ueber', name: 'Überfluss', desc: 'Risiko: Händler bieten ein Organ mehr an, Preise +20 %.', risk: true, kind: 'risk', w: 1 },
+  { key: 'symb', name: 'Symbiont', desc: 'Schlüssel: Resonanz reicht 2 Glieder weit, +35 % je Nachbar.', kind: 'key', w: 1, once: true },
+  { key: 'giftm', name: 'Giftmischer', desc: 'Schlüssel: Gift +60 % Schaden und 2 s länger.', kind: 'key', w: 1, once: true },
+  { key: 'rueck', name: 'Rückkopplung', desc: 'Schlüssel: Jede Reaktion (Kurzschluss, Dampf) verkürzt alle Abklingzeiten um 30 %.', kind: 'key', w: 1, once: true },
+  { key: 'brut', name: 'Brutkasten', desc: 'Schlüssel: Zu Beginn jeder Stufe eine Gratis-Kopie für diese Stufe.', kind: 'key', w: 1, once: true },
 ];
 export const ZONES = [
   { name: 'Flachwasser', r: 1100, bg: 0x0b3a52, f: 1 },
