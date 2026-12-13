@@ -42,7 +42,7 @@ let rings: { x: number; y: number; t: number; r: number }[] = [];
 let hurtFlash = 0, shakeReq = 0;
 let texts: { x: number; y: number; t: number; s: string; color: string }[] = [];
 let boostHeld = false; const keys: Record<string, boolean> = {};
-const stick = { id: -1, ox: 0, oy: 0, dx: 0, dy: 0 }; let aim = { id: -1, x: 0, y: 0, down: false };
+const stick = { id: -1, ox: 0, oy: 0, dx: 0, dy: 0, mouse: false }; let aim = { id: -1, x: 0, y: 0, down: false };
 let msgT = 0;
 
 // seed Hindernisse
@@ -217,7 +217,7 @@ function startMenu() {
   const g = (n: string, lvl: number, max: number, cost: number, act: string, d: string) => `<button class="opt" data-act="${act}" ${lvl >= max || meta.erbgut < cost ? 'disabled' : ''}>${n} ${lvl}/${max}<small>${d} · ${lvl >= max ? 'max' : cost + ' Erbgut'}</small></button>`;
   card(`<h1>Ursuppe <small>V0.1</small></h1>
   <p>Erbgut: <b>${meta.erbgut}</b> · Runs: ${meta.runs} · Bestes Erbgut: ${meta.best} · Gefahrenstufe: ${meta.gefahr}/${meta.gefahrMax}</p>
-  <h3>Steuerung</h3><div class="row">${[['stick', 'Ziehen (Touch-Stick)', 'Finger ziehen, Stick erscheint unter dem Finger.'], ['tilt', 'Neigen (Gyro)', 'Handy kippen, Nullstellung beim Start. Antippen gibt im Tippen-Modus Schüsse.'], ['keys', 'Tastatur / Maus', 'WASD oder Pfeile, Maus ziehen.']].map(c => `<button class="opt ${meta.ctrl === c[0] ? 'on' : ''}" data-act="ctrl" data-v="${c[0]}">${c[1]}<small>${c[2]}</small></button>`).join('')}</div>
+  <h3>Steuerung</h3><div class="row">${[['stick', 'Ziehen (Touch-Stick)', 'Finger ziehen, Stick erscheint unter dem Finger.'], ['tilt', 'Neigen (Gyro)', 'Handy kippen, Nullstellung beim Start. Antippen gibt im Tippen-Modus Schüsse.'], ['keys', 'Tastatur / Maus', 'WASD oder Pfeile. Maustaste halten: Schwimmen zum Mauszeiger, weiter weg = schneller.']].map(c => `<button class="opt ${meta.ctrl === c[0] ? 'on' : ''}" data-act="ctrl" data-v="${c[0]}">${c[1]}<small>${c[2]}</small></button>`).join('')}</div>
   ${meta.ctrl === 'tilt' ? `<div class="row"><label style="flex:1 1 100%">Neigungs-Empfindlichkeit: <b id="sensv">${meta.sens.toFixed(1)}</b>×<br><input type="range" id="sens" min="0.4" max="2.5" step="0.1" value="${meta.sens}" style="width:100%"></label></div>` : ''}
   <h3>Ausrichtung</h3><div class="row">${ALIGNS.map(a => `<button class="opt ${meta.align === a.key ? 'on' : ''}" data-act="align" data-v="${a.key}">${a.name}<small>${a.desc}</small></button>`).join('')}</div>
   <h3>Ernährung</h3><p><small>Gegner erkennst du am Rand: <b style="color:#6cf06c">grün</b> Pflanzenfresser (harmlos), <b style="color:#ff3b3b">rot</b> Fleischfresser (jagen aktiv), <b style="color:#ffb030">orange</b> Allesfresser (greifen an, wenn du nah kommst). Mit der Zeit werden alle stärker, wachse mit!</small></p><div class="row">${MAULS.map(m => { const lk = (m as { locked?: boolean }).locked && !meta.allesOk; return `<button class="opt ${meta.maul === m.key ? 'on' : ''}" data-act="${lk ? 'g_alles' : 'maul'}" data-v="${m.key}" ${lk && meta.erbgut < 80 ? 'disabled' : ''}>${lk ? '🔒 ' : ''}${m.name}<small>${lk ? 'Freischalten: 80 Erbgut. ' : ''}${m.desc}</small></button>`; }).join('')}</div>
@@ -409,7 +409,7 @@ function dirInput() {
   if (keys['a'] || keys['arrowleft']) dx -= 1; if (keys['d'] || keys['arrowright']) dx += 1;
   if (keys['w'] || keys['arrowup']) dy -= 1; if (keys['s'] || keys['arrowdown']) dy += 1;
   if (meta.ctrl === 'tilt' && tilt.got) { const t = tiltVec(); dx += t.dx; dy += t.dy; }
-  if (stick.id >= 0) { const l = Math.hypot(stick.dx, stick.dy); if (l > 8) { const k = Math.min(1, (l - 8) / 45); dx += stick.dx / l * k; dy += stick.dy / l * k; } }
+  if (stick.id >= 0) { const l = Math.hypot(stick.dx, stick.dy); const dz = stick.mouse ? 18 : 8, rg = stick.mouse ? 140 : 45; if (l > dz) { const k = Math.min(1, (l - dz) / rg); dx += stick.dx / l * k; dy += stick.dy / l * k; } }
   const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } return { dx, dy };
 }
 
@@ -678,14 +678,16 @@ class Main extends Phaser.Scene {
     const tiltMode = meta.ctrl === 'tilt' && tilt.got;
     if (S.tap && (tiltMode || p.x > this.scale.width * 0.5) && aim.id < 0) { aim = { id: p.id, x: w.x, y: w.y, down: true }; S.strike = 0.5; return; }
     if (tiltMode) return;
-    if (stick.id < 0) { stick.id = p.id; stick.ox = p.x; stick.oy = p.y; stick.dx = stick.dy = 0; const el = $('stick'); el.style.display = 'block'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; }
+    if (meta.ctrl === 'keys' && stick.id < 0) { stick.id = p.id; stick.mouse = true; stick.ox = this.scale.width / 2; stick.oy = this.scale.height / 2; stick.dx = p.x - stick.ox; stick.dy = p.y - stick.oy; return; }
+    if (stick.id < 0) { stick.mouse = false; stick.id = p.id; stick.ox = p.x; stick.oy = p.y; stick.dx = stick.dy = 0; const el = $('stick'); el.style.display = 'block'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; }
   }
   move(p: Phaser.Input.Pointer) {
-    if (p.id === stick.id) { stick.dx = p.x - stick.ox; stick.dy = p.y - stick.oy; const l = Math.hypot(stick.dx, stick.dy), m = Math.min(l, 50); const k = l ? m / l : 0; ($('stick').firstElementChild as HTMLElement).style.transform = `translate(${stick.dx * k}px,${stick.dy * k}px)`; }
+    if (p.id === stick.id && stick.mouse) { stick.dx = p.x - stick.ox; stick.dy = p.y - stick.oy; }
+    else if (p.id === stick.id) { stick.dx = p.x - stick.ox; stick.dy = p.y - stick.oy; const l = Math.hypot(stick.dx, stick.dy), m = Math.min(l, 50); const k = l ? m / l : 0; ($('stick').firstElementChild as HTMLElement).style.transform = `translate(${stick.dx * k}px,${stick.dy * k}px)`; }
     if (p.id === aim.id) { const w = this.cameras.main.getWorldPoint(p.x, p.y); aim.x = w.x; aim.y = w.y; S.strike = 0.5; }
   }
   up(p: Phaser.Input.Pointer) {
-    if (p.id === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; $('stick').style.display = 'none'; }
+    if (p.id === stick.id) { stick.id = -1; stick.dx = stick.dy = 0; stick.mouse = false; $('stick').style.display = 'none'; }
     if (p.id === aim.id) { aim.id = -1; aim.down = false; }
   }
   update(_t: number, dtms: number) {
